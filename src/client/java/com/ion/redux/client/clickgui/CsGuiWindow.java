@@ -21,6 +21,7 @@ import com.ion.redux.client.render.text.font.Fonts;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
@@ -108,6 +109,7 @@ public final class CsGuiWindow {
         EFFECTS(SidebarSection.MAIN, "Effects", "Визуальные эффекты мира", GuiIcons.SPARKLES, Category.EFFECTS),
         DISPLAY(SidebarSection.MAIN, "Display", "Элементы интерфейса", GuiIcons.EYE, Category.DISPLAY),
         OTHER(SidebarSection.MAIN, "Other", "Полезные разрешённые функции", GuiIcons.CUBE, Category.OTHER),
+        SCRIPTS(SidebarSection.OTHER, "Scripts", "Python-скрипты и свой рендер", GuiIcons.STACK, null),
         CONFIG(SidebarSection.OTHER, "Config", "Профили и автосохранение", GuiIcons.FOLDER, null),
         BINDS(SidebarSection.OTHER, "Binds", "Привязка клавиш", GuiIcons.KEYBOARD, null),
         THEMES(SidebarSection.OTHER, "Themes", "Цветовой акцент интерфейса", GuiIcons.PALETTE, null);
@@ -163,6 +165,9 @@ public final class CsGuiWindow {
     private final ColorSetting customSecondarySetting = new ColorSetting("Второй цвет", GuiTheme.targetSwitchOnColor())
             .setThemeModeAllowed(false);
     private final ColorSettingComponent customSecondaryComponent = new ColorSettingComponent(customSecondarySetting);
+    private final ScriptsPanel scriptsPanel = new ScriptsPanel();
+    private final Map<String, Float> configSwitchAnim = new HashMap<>();
+    private final Map<String, Float> configHoverAnim = new HashMap<>();
 
     private SidebarTab activeTab = SidebarTab.EFFECTS;
     private @Nullable String prevTitle;
@@ -266,6 +271,10 @@ public final class CsGuiWindow {
         this.resetHover = 0.0F;
         this.curWidth = this.targetWidth;
         this.curHeight = this.targetHeight;
+        scriptsPanel.clearFocus();
+        if (activeTab == SidebarTab.SCRIPTS) {
+            scriptsPanel.onTabOpen();
+        }
         resetHoverTracking();
     }
 
@@ -279,11 +288,17 @@ public final class CsGuiWindow {
     }
 
     public boolean isSearchFocused() {
-        return inputTarget != InputTarget.NONE;
+        return inputTarget != InputTarget.NONE || (activeTab == SidebarTab.SCRIPTS && scriptsPanel.hasTextFocus());
     }
 
     public boolean handleCharTyped(String ch) {
-        if (inputTarget == InputTarget.NONE || ch == null || ch.isEmpty()) {
+        if (inputTarget == InputTarget.NONE) {
+            if (activeTab == SidebarTab.SCRIPTS && scriptsPanel.handleCharTyped(ch)) {
+                return true;
+            }
+            return false;
+        }
+        if (ch == null || ch.isEmpty()) {
             return false;
         }
         List<AnimatedChar> targetList = inputTarget == InputTarget.CONFIG_NAME ? configNameChars : searchChars;
@@ -357,6 +372,10 @@ public final class CsGuiWindow {
             return true;
         }
 
+        if (activeTab == SidebarTab.SCRIPTS && inputTarget == InputTarget.NONE && scriptsPanel.handleKeyPressed(keyCode)) {
+            return true;
+        }
+
         return false;
     }
 
@@ -394,6 +413,10 @@ public final class CsGuiWindow {
         this.tabAnimTime = 0.0F;
         this.targetScroll = 0.0F;
         this.smoothScroll = 0.0F;
+        scriptsPanel.clearFocus();
+        if (tab == SidebarTab.SCRIPTS) {
+            scriptsPanel.onTabOpen();
+        }
         resetHoverTracking();
         GuiSounds.category();
     }
@@ -405,6 +428,7 @@ public final class CsGuiWindow {
         themeColorModeComponent.mouseReleased();
         customThemeComponent.mouseReleased();
         customSecondaryComponent.mouseReleased();
+        scriptsPanel.mouseReleased();
     }
 
     public void render(GuiGraphicsExtractor graphics, float mouseX, float mouseY, float dt) {
@@ -519,6 +543,9 @@ public final class CsGuiWindow {
         } else if (activeTab == SidebarTab.THEMES) {
             renderThemesBody(graphics, query, bodyX, bodyTop, clipTop, bodyW, bodyH,
                     mouseX, mouseY, panelOpacity, accent, dt);
+        } else if (activeTab == SidebarTab.SCRIPTS) {
+            scriptsPanel.render(graphics, query, bodyX, bodyTop, bodyW, bodyH,
+                    mouseX, mouseY, panelOpacity, accent, tabAnimTime, dt);
         } else {
             renderConfigBody(graphics, bodyX, bodyTop, bodyW, bodyH, mouseX, mouseY, panelOpacity, accent, dt);
         }
@@ -1182,36 +1209,185 @@ public final class CsGuiWindow {
         }
     }
 
+    private static final float CFG_TOOLBAR_H = 22.0F;
+    private static final float CFG_GAP_SM = 4.0F;
+    private static final float CFG_GAP_MD = 8.0F;
+    private static final float CFG_CREATE_W = 54.0F;
+    private static final float CFG_CARD_H = ModuleComponent.HEADER_HEIGHT;
+    private static final float CFG_CARD_RADIUS = 6.0F;
+    private static final float CFG_CTRL_RADIUS = 4.0F;
+    private static final float CFG_SWITCH_W = 21.0F;
+    private static final float CFG_SWITCH_H = 9.0F;
+    private static final float CFG_KNOB_W = 9.6F;
+    private static final float CFG_KNOB_H = 6.2F;
+    private static final float CFG_SAVE_W = 14.0F;
+    private static final float CFG_BTN_H = 14.0F;
+    private static final Color CFG_HOVER_TINT = Color.rgba(255, 255, 255, 18);
+
+    @FunctionalInterface
+    private interface EntranceDraw {
+        void draw(float alpha);
+    }
+
+    private float stepConfigHover(String key, boolean hovered, float dt) {
+        float cur = configHoverAnim.getOrDefault(key, 0.0F);
+        float next = cur + ((hovered ? 1.0F : 0.0F) - cur) * Math.min(1.0F, dt * 16.0F);
+        configHoverAnim.put(key, next);
+        return next;
+    }
+
+    private void withTabEntrance(GuiGraphicsExtractor graphics, float x, float y, float w, float h,
+                                 int orderIndex, EntranceDraw draw) {
+        float delay = orderIndex * STAGGER_DELAY;
+        float localT = Math.clamp((tabAnimTime - delay) / ITEM_ANIM_DURATION, 0.0F, 1.0F);
+        if (localT <= 0.001F) {
+            return;
+        }
+        float bounce = easeOutBack(localT);
+        float scale = Math.max(0.01F, 0.86F + 0.14F * bounce);
+        float slideY = (1.0F - bounce) * 10.0F;
+        float itemAlpha = Math.clamp(localT * 1.55F, 0.0F, 1.0F);
+
+        float anchorX = x + w * 0.5F;
+        float anchorY = y + h * 0.5F;
+        graphics.pose().pushMatrix();
+        try {
+            graphics.pose().translate(anchorX, anchorY + slideY);
+            graphics.pose().scale(scale);
+            graphics.pose().translate(-anchorX, -anchorY);
+            draw.draw(itemAlpha);
+        } finally {
+            graphics.pose().popMatrix();
+        }
+    }
+
+    private static Color moduleCardTone(float activeProgress, float alpha) {
+        float masterAlpha = GuiTheme.MODULE_OPACITY * alpha;
+        Color off = GuiTheme.MODULE_OFF_COLOR.multiplyAlpha(GuiTheme.MODULE_OFF_OPACITY * masterAlpha);
+        Color on = GuiTheme.MODULE_ON_COLOR.multiplyAlpha(GuiTheme.MODULE_ON_OPACITY * masterAlpha);
+        return off.lerp(on, Math.clamp(activeProgress, 0.0F, 1.0F));
+    }
+
+    private static Color moduleControlTone(float hover, float alpha) {
+        float masterAlpha = GuiTheme.MODULE_OPACITY * alpha;
+        Color base = GuiTheme.MODULE_OFF_COLOR.multiplyAlpha(GuiTheme.MODULE_OFF_OPACITY * masterAlpha);
+        Color hov = GuiTheme.MODULE_ON_COLOR.multiplyAlpha(GuiTheme.MODULE_ON_OPACITY * masterAlpha)
+                .lerp(CFG_HOVER_TINT.multiplyAlpha(alpha), 0.35F);
+        return base.lerp(hov, Math.clamp(hover, 0.0F, 1.0F));
+    }
+
+    private static float configsContentHeight(int count, int cols) {
+        if (count == 0) {
+            return 0.0F;
+        }
+        int rows = (count + cols - 1) / cols;
+        return rows * CFG_CARD_H + Math.max(0, rows - 1) * CARD_GAP + 4.0F;
+    }
+
     private void renderConfigBody(GuiGraphicsExtractor graphics,
                                   float bodyX, float bodyTop, float bodyW, float bodyH,
                                   float mouseX, float mouseY, float panelOpacity, Color accent, float dt) {
-        float createBtnW = 60.0F;
-        float inputH = 22.0F;
-        float inputW = Math.max(80.0F, bodyW - createBtnW - 6.0F);
+        float inputW = Math.max(72.0F, bodyW - CFG_CREATE_W - CFG_GAP_SM);
+        float surfaceAlpha = Math.max(0.48F, panelOpacity);
+
         boolean cfgFocused = inputTarget == InputTarget.CONFIG_NAME;
         configInputFocusProgress += ((cfgFocused ? 1.0F : 0.0F) - configInputFocusProgress) * Math.min(1.0F, dt * 14.0F);
         configPlaceholderAlpha += ((configNameChars.isEmpty() ? 1.0F : 0.0F) - configPlaceholderAlpha) * Math.min(1.0F, dt * 16.0F);
 
-        renderAnimatedTextBox(graphics, configNameChars, "Имя конфига...", null,
-                bodyX, bodyTop, inputW, inputH, panelOpacity, cfgFocused,
-                configInputFocusProgress, configPlaceholderAlpha, dt);
+        float inputHover = stepConfigHover("cfg_input",
+                mouseX >= bodyX && mouseX <= bodyX + inputW && mouseY >= bodyTop && mouseY <= bodyTop + CFG_TOOLBAR_H, dt);
+        withTabEntrance(graphics, bodyX, bodyTop, inputW, CFG_TOOLBAR_H, 0, alpha -> {
+            Iterator<AnimatedChar> it = configNameChars.iterator();
+            while (it.hasNext()) {
+                AnimatedChar c = it.next();
+                if (c.removing) {
+                    c.progress = Math.max(0.0F, c.progress - dt / CHAR_ANIM_OUT_DURATION);
+                    if (c.progress <= 0.001F) {
+                        it.remove();
+                    }
+                } else {
+                    c.progress = Math.min(1.0F, c.progress + dt / CHAR_ANIM_IN_DURATION);
+                }
+            }
 
-        float createX = bodyX + inputW + 6.0F;
-        boolean createHover = mouseX >= createX && mouseX <= createX + createBtnW
-                && mouseY >= bodyTop && mouseY <= bodyTop + inputH;
-        Render2DUtils.drawRoundedRect(graphics, createX, bodyTop, createBtnW, inputH, 5.5F,
-                accent.multiplyAlpha(createHover ? 0.36F : 0.24F));
-        Render2DUtils.text(Fonts.MEDIUM, "Создать", createX + createBtnW * 0.5F, bodyTop + inputH * 0.5F, 7.2F)
-                .centered()
-                .color(TITLE_COLOR)
-                .render(graphics);
+            Color bg = moduleControlTone(cfgFocused ? 1.0F : inputHover * 0.7F, surfaceAlpha * alpha);
+            Render2DUtils.drawRoundedRect(graphics, bodyX, bodyTop, inputW, CFG_TOOLBAR_H, CFG_CTRL_RADIUS, bg);
+
+            float centerY = bodyTop + CFG_TOOLBAR_H * 0.5F;
+            float textLeft = bodyX + 8.0F;
+            float textRight = bodyX + inputW - 8.0F;
+            int sx0 = (int) Math.floor(textLeft);
+            int sy0 = (int) Math.floor(bodyTop);
+            int sx1 = (int) Math.ceil(textRight);
+            int sy1 = (int) Math.ceil(bodyTop + CFG_TOOLBAR_H);
+            if (sx1 > sx0 && sy1 > sy0) {
+                graphics.enableScissor(sx0, sy0, sx1, sy1);
+                try {
+                    if (configPlaceholderAlpha > 0.02F) {
+                        Render2DUtils.text(Fonts.MEDIUM, "Имя конфига", textLeft, centerY, 6.9F)
+                                .align(TextAlign.LEFT)
+                                .verticalAlign(VerticalAlign.MIDDLE)
+                                .color(GuiTheme.DESCRIPTION_COLOR.multiplyAlpha(configPlaceholderAlpha * alpha))
+                                .render(graphics);
+                    }
+                    float totalW = 0.0F;
+                    for (int i = 0; i < configNameChars.size(); i++) {
+                        AnimatedChar c = configNameChars.get(i);
+                        float wf = c.removing ? easeOutCubic(c.progress) : Math.min(1.0F, c.progress * 2.0F);
+                        totalW += c.advance * wf;
+                    }
+                    float scrollOff = Math.max(0.0F, totalW - (textRight - textLeft - 2.0F));
+                    float penX = textLeft - scrollOff;
+                    for (int i = 0; i < configNameChars.size(); i++) {
+                        AnimatedChar c = configNameChars.get(i);
+                        float offsetY;
+                        float cAlpha;
+                        float wf;
+                        if (c.removing) {
+                            offsetY = easeInBack(1.0F - c.progress) * 7.0F;
+                            cAlpha = Math.clamp(c.progress * 1.4F, 0.0F, 1.0F);
+                            wf = easeOutCubic(c.progress);
+                        } else {
+                            offsetY = (1.0F - easeOutBack(c.progress)) * 7.0F;
+                            cAlpha = Math.clamp(c.progress * 1.65F, 0.0F, 1.0F);
+                            wf = Math.min(1.0F, c.progress * 2.0F);
+                        }
+                        if (cAlpha > 0.01F) {
+                            Render2DUtils.text(Fonts.MEDIUM, c.text, penX, centerY + offsetY, SEARCH_FONT_SIZE)
+                                    .align(TextAlign.LEFT)
+                                    .verticalAlign(VerticalAlign.MIDDLE)
+                                    .color(GuiTheme.MODULE_TEXT_ON_COLOR.multiplyAlpha(cAlpha * alpha))
+                                    .render(graphics);
+                        }
+                        penX += c.advance * wf;
+                    }
+                    if (cfgFocused && Math.sin(cursorTimer * 6.0F) > -0.1F) {
+                        Render2DUtils.drawRect(graphics, penX + 0.5F, centerY - 4.0F, 0.75F, 8.0F,
+                                accent.multiplyAlpha(alpha));
+                    }
+                } finally {
+                    graphics.disableScissor();
+                }
+            }
+        });
+
+        float createX = bodyX + inputW + CFG_GAP_SM;
+        float createHover = stepConfigHover("cfg_create",
+                mouseX >= createX && mouseX <= createX + CFG_CREATE_W && mouseY >= bodyTop && mouseY <= bodyTop + CFG_TOOLBAR_H, dt);
+        withTabEntrance(graphics, createX, bodyTop, CFG_CREATE_W, CFG_TOOLBAR_H, 1, alpha -> {
+            Color bg = accent.lerp(accent.brighter(0.14F), createHover).multiplyAlpha((0.86F + 0.14F * createHover) * alpha);
+            Render2DUtils.drawRoundedRect(graphics, createX, bodyTop, CFG_CREATE_W, CFG_TOOLBAR_H, CFG_CTRL_RADIUS, bg);
+            Render2DUtils.text(Fonts.MEDIUM, "Создать", createX + CFG_CREATE_W * 0.5F, bodyTop + CFG_TOOLBAR_H * 0.5F, 6.8F)
+                    .centered()
+                    .color(Color.WHITE.multiplyAlpha(alpha))
+                    .render(graphics);
+        });
 
         List<String> configs = ConfigManager.listConfigs();
-        float listTop = bodyTop + inputH + 8.0F;
-        float listClipTop = listTop - 4.0F;
-        float listH = Math.max(20.0F, bodyH - inputH - 8.0F);
-        float cardH = 36.0F;
-        float contentH = configs.size() * cardH + Math.max(0, configs.size() - 1) * CARD_GAP + 4.0F;
+        float listTop = bodyTop + CFG_TOOLBAR_H + CFG_GAP_MD;
+        float listH = Math.max(24.0F, bodyTop + bodyH - listTop);
+        int cols = bodyW >= 245.0F ? 2 : 1;
+        float contentH = configsContentHeight(configs.size(), cols);
         float maxScroll = Math.max(0.0F, contentH - listH);
 
         targetScroll = Math.clamp(targetScroll, 0.0F, maxScroll);
@@ -1220,104 +1396,99 @@ public final class CsGuiWindow {
             smoothScroll = targetScroll;
         }
 
-        float cardW = maxScroll > 0.5F ? bodyW - 6.0F : bodyW;
+        float usableW = maxScroll > 0.5F ? bodyW - 6.0F : bodyW;
+        float colW = cols == 2 ? (usableW - COLUMN_GAP) * 0.5F : usableW;
         int sx0 = (int) Math.floor(bodyX);
-        int sy0 = (int) Math.floor(listClipTop);
+        int sy0 = (int) Math.floor(listTop - 2.0F);
         int sx1 = (int) Math.ceil(bodyX + bodyW);
         int sy1 = (int) Math.ceil(listTop + listH);
         if (sx1 > sx0 && sy1 > sy0) {
             graphics.enableScissor(sx0, sy0, sx1, sy1);
             try {
                 String activeName = ConfigManager.activeConfig();
+                boolean insideList = mouseX >= bodyX && mouseX <= bodyX + bodyW
+                        && mouseY >= listTop && mouseY <= listTop + listH;
+                float mx = insideList ? mouseX : -99999.0F;
+                float my = insideList ? mouseY : -99999.0F;
+
                 for (int i = 0; i < configs.size(); i++) {
                     String cfgName = configs.get(i);
-                    float cy = listTop + i * (cardH + CARD_GAP) - smoothScroll;
-                    if (cy + cardH < listClipTop - 4.0F || cy > listTop + listH + 4.0F) {
+                    int r = i / cols;
+                    int c = i % cols;
+                    float cx = bodyX + c * (colW + COLUMN_GAP);
+                    float cy = listTop + r * (CFG_CARD_H + CARD_GAP) - smoothScroll;
+                    if (cy + CFG_CARD_H < listTop - 6.0F || cy > listTop + listH + 6.0F) {
                         continue;
                     }
-
-                    float delay = i * STAGGER_DELAY;
-                    float localT = Math.clamp((tabAnimTime - delay) / ITEM_ANIM_DURATION, 0.0F, 1.0F);
-                    if (localT <= 0.001F) {
-                        continue;
-                    }
-                    float bounce = easeOutBack(localT);
-                    float scale = Math.max(0.01F, 0.88F + 0.12F * bounce);
-                    float slideY = (1.0F - bounce) * 8.0F;
-                    float itemAlpha = Math.clamp(localT * 1.55F, 0.0F, 1.0F);
 
                     boolean isActive = cfgName.equals(activeName);
-                    Color bg = CARD_BG.multiplyAlpha(Math.max(0.45F, panelOpacity) * itemAlpha);
-                    if (isActive) {
-                        bg = bg.lerp(accent.multiplyAlpha(0.20F * itemAlpha), 0.35F);
-                    }
+                    float activeT = configSwitchAnim.getOrDefault(cfgName, isActive ? 1.0F : 0.0F);
+                    activeT += ((isActive ? 1.0F : 0.0F) - activeT) * Math.min(1.0F, dt * 14.0F);
+                    configSwitchAnim.put(cfgName, activeT);
+                    final float switchProgress = activeT;
 
-                    float anchorX = bodyX + cardW * 0.5F;
-                    float anchorY = cy + cardH * 0.5F;
-                    graphics.pose().pushMatrix();
-                    try {
-                        graphics.pose().translate(anchorX, anchorY + slideY);
-                        graphics.pose().scale(scale);
-                        graphics.pose().translate(-anchorX, -anchorY);
+                    float swX = cx + colW - 8.0F - CFG_SWITCH_W;
+                    float swY = cy + (CFG_CARD_H - CFG_SWITCH_H) * 0.5F;
+                    float btnY = cy + (CFG_CARD_H - CFG_BTN_H) * 0.5F;
+                    float saveX = swX - CFG_GAP_SM - CFG_SAVE_W;
 
-                        Render2DUtils.drawRoundedRect(graphics, bodyX, cy, cardW, cardH, 6.0F, bg);
-                        GuiIcons.drawIcon(graphics, GuiIcons.FOLDER, bodyX + 14.0F, cy + cardH * 0.5F, 8.5F,
-                                (isActive ? accent : MUTED_COLOR).multiplyAlpha(itemAlpha));
+                    float cardHover = stepConfigHover("cfg_card_" + cfgName,
+                            mx >= cx && mx <= saveX && my >= cy && my <= cy + CFG_CARD_H, dt);
+                    float saveHover = stepConfigHover("cfg_save_" + cfgName,
+                            mx >= saveX && mx <= saveX + CFG_SAVE_W && my >= btnY && my <= btnY + CFG_BTN_H, dt);
 
-                        Render2DUtils.text(Fonts.MEDIUM, cfgName, bodyX + 26.0F, cy + 12.5F, 8.0F)
-                                .verticalAlign(VerticalAlign.MIDDLE)
-                                .color(TITLE_COLOR.multiplyAlpha(itemAlpha))
-                                .render(graphics);
-                        String sub = isActive ? "Активен (AutoSave)" : "redux/configs/" + cfgName + ".json";
-                        Render2DUtils.text(Fonts.MEDIUM, sub, bodyX + 26.0F, cy + 24.0F, 6.4F)
-                                .verticalAlign(VerticalAlign.MIDDLE)
-                                .color((isActive ? accent : MUTED_COLOR).multiplyAlpha(itemAlpha))
-                                .render(graphics);
+                    withTabEntrance(graphics, cx, cy, colW, CFG_CARD_H, 2 + i, itemAlpha -> {
+                        float masterAlpha = GuiTheme.MODULE_OPACITY * itemAlpha;
+                        Color bg = moduleCardTone(switchProgress, surfaceAlpha * itemAlpha)
+                                .lerp(CFG_HOVER_TINT.multiplyAlpha(itemAlpha), cardHover * 0.14F);
+                        Render2DUtils.drawRoundedRect(graphics, cx, cy, colW, CFG_CARD_H, CFG_CARD_RADIUS, bg);
 
-                        boolean canDelete = !"default".equals(cfgName);
-                        float btnH = 18.0F;
-                        float btnY = cy + (cardH - btnH) * 0.5F;
-                        float rightCursor = bodyX + cardW - 8.0F;
+                        // Title & subtitle clipped cleanly before save icon
+                        float textX = cx + 8.0F;
+                        float clipRight = saveX - 4.0F;
+                        int tx0 = (int) Math.floor(textX);
+                        int tx1 = (int) Math.ceil(clipRight);
+                        if (tx1 > tx0) {
+                            graphics.enableScissor(tx0, (int) Math.floor(cy), tx1, (int) Math.ceil(cy + CFG_CARD_H));
+                            try {
+                                Color titleClr = GuiTheme.MODULE_TEXT_OFF_COLOR
+                                        .lerp(GuiTheme.MODULE_TEXT_ON_COLOR, switchProgress)
+                                        .multiplyAlpha(masterAlpha);
+                                Render2DUtils.text(Fonts.MEDIUM, cfgName, textX, cy + 10.5F, 8.0F)
+                                        .verticalAlign(VerticalAlign.MIDDLE)
+                                        .color(titleClr)
+                                        .render(graphics);
 
-                        if (canDelete) {
-                            float delW = 18.0F;
-                            float delX = rightCursor - delW;
-                            boolean delHover = mouseX >= delX && mouseX <= delX + delW
-                                    && mouseY >= btnY && mouseY <= btnY + btnH;
-                            Render2DUtils.drawRoundedRect(graphics, delX, btnY, delW, btnH, 4.5F,
-                                    Color.rgba(255, 85, 85, Math.round((delHover ? 95 : 50) * itemAlpha)));
-                            Render2DUtils.text(Fonts.MEDIUM, "X", delX + delW * 0.5F, btnY + btnH * 0.5F, 6.8F)
-                                    .centered()
-                                    .color(TITLE_COLOR.multiplyAlpha(itemAlpha))
-                                    .render(graphics);
-                            rightCursor = delX - 4.0F;
+                                String sub = isActive ? "Активен" : "Профиль";
+                                Render2DUtils.text(Fonts.MEDIUM, sub, textX, cy + 22.5F, 6.6F)
+                                        .verticalAlign(VerticalAlign.MIDDLE)
+                                        .color(GuiTheme.DESCRIPTION_COLOR.multiplyAlpha(GuiTheme.DESCRIPTION_OPACITY * masterAlpha))
+                                        .render(graphics);
+                            } finally {
+                                graphics.disableScissor();
+                            }
                         }
 
-                        float loadW = 52.0F;
-                        float loadX = rightCursor - loadW;
-                        boolean loadHover = mouseX >= loadX && mouseX <= loadX + loadW
-                                && mouseY >= btnY && mouseY <= btnY + btnH;
-                        Render2DUtils.drawRoundedRect(graphics, loadX, btnY, loadW, btnH, 4.5F,
-                                accent.multiplyAlpha((loadHover ? 0.38F : 0.24F) * itemAlpha));
-                        Render2DUtils.text(Fonts.MEDIUM, "Загрузить", loadX + loadW * 0.5F, btnY + btnH * 0.5F, 6.8F)
-                                .centered()
-                                .color(TITLE_COLOR.multiplyAlpha(itemAlpha))
-                                .render(graphics);
-                        rightCursor = loadX - 4.0F;
+                        // Save icon button (neutral, borderless)
+                        Render2DUtils.drawRoundedRect(graphics, saveX, btnY, CFG_SAVE_W, CFG_BTN_H, 3.5F,
+                                moduleControlTone(saveHover, itemAlpha));
+                        GuiIcons.drawIcon(graphics, Fonts.ICONS2, GuiIcons.ICONS2_CHECK,
+                                saveX + CFG_SAVE_W * 0.5F, btnY + CFG_BTN_H * 0.5F, 6.8F,
+                                GuiTheme.MODULE_TEXT_OFF_COLOR.lerp(GuiTheme.MODULE_TEXT_ON_COLOR, saveHover)
+                                        .multiplyAlpha(masterAlpha));
 
-                        float saveW = 54.0F;
-                        float saveX = rightCursor - saveW;
-                        boolean saveHover = mouseX >= saveX && mouseX <= saveX + saveW
-                                && mouseY >= btnY && mouseY <= btnY + btnH;
-                        Render2DUtils.drawRoundedRect(graphics, saveX, btnY, saveW, btnH, 4.5F,
-                                Color.rgba(255, 255, 255, Math.round((saveHover ? 36 : 20) * itemAlpha)));
-                        Render2DUtils.text(Fonts.MEDIUM, "Сохранить", saveX + saveW * 0.5F, btnY + btnH * 0.5F, 6.8F)
-                                .centered()
-                                .color(TITLE_COLOR.multiplyAlpha(itemAlpha))
-                                .render(graphics);
-                    } finally {
-                        graphics.pose().popMatrix();
-                    }
+                        // Exact ModuleComponent toggle switch representing active profile
+                        float swAlpha = GuiTheme.SWITCH_OPACITY * masterAlpha;
+                        Color track = GuiTheme.SWITCH_OFF_COLOR.lerp(GuiTheme.switchOnColor(), switchProgress).multiplyAlpha(swAlpha);
+                        Render2DUtils.drawRoundedRect(graphics, swX, swY, CFG_SWITCH_W, CFG_SWITCH_H, CFG_SWITCH_H * 0.5F, track);
+                        float knobMargin = (CFG_SWITCH_H - CFG_KNOB_H) * 0.5F;
+                        float knobTravel = CFG_SWITCH_W - knobMargin * 2.0F - CFG_KNOB_W;
+                        float knobX = swX + knobMargin + knobTravel * switchProgress;
+                        float knobY = swY + knobMargin;
+                        float kbAlpha = GuiTheme.KNOB_OPACITY * masterAlpha;
+                        Color knob = GuiTheme.KNOB_OFF_COLOR.lerp(GuiTheme.KNOB_ON_COLOR, switchProgress).multiplyAlpha(kbAlpha);
+                        Render2DUtils.drawRoundedRect(graphics, knobX, knobY, CFG_KNOB_W, CFG_KNOB_H, CFG_KNOB_H * 0.5F, knob);
+                    });
                 }
             } finally {
                 graphics.disableScissor();
@@ -1607,6 +1778,7 @@ public final class CsGuiWindow {
         if (mouseX < x || mouseX > x + w || mouseY < y || mouseY > y + h) {
             listeningBindModule = null;
             inputTarget = InputTarget.NONE;
+            scriptsPanel.clearFocus();
             return false;
         }
 
@@ -1624,6 +1796,7 @@ public final class CsGuiWindow {
                     GuiSounds.focus();
                 }
                 inputTarget = InputTarget.SEARCH;
+                scriptsPanel.clearFocus();
                 listeningBindModule = null;
                 cursorTimer = 0.0F;
             } else if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
@@ -1637,6 +1810,7 @@ public final class CsGuiWindow {
         inputTarget = InputTarget.NONE;
 
         if (mouseX <= x + sbW) {
+            scriptsPanel.clearFocus();
             if (button == InputConstants.MOUSE_BUTTON_LEFT) {
                 if (mouseY <= y + SIDEBAR_HEADER_HEIGHT) {
                     dragging = true;
@@ -1679,6 +1853,7 @@ public final class CsGuiWindow {
         }
 
         if (button == InputConstants.MOUSE_BUTTON_LEFT && mouseY <= y + TOP_BAR_HEIGHT) {
+            scriptsPanel.clearFocus();
             dragging = true;
             dragOffsetX = (float) mouseX - x;
             dragOffsetY = (float) mouseY - y;
@@ -1725,10 +1900,8 @@ public final class CsGuiWindow {
                 }
                 listeningBindModule = null;
             } else if (activeTab == SidebarTab.CONFIG) {
-                float createBtnW = 60.0F;
-                float inputH = 22.0F;
-                float inputW = Math.max(80.0F, bodyW - createBtnW - 6.0F);
-                if (mouseX >= bodyX && mouseX <= bodyX + inputW && mouseY >= bodyTop && mouseY <= bodyTop + inputH) {
+                float inputW = Math.max(72.0F, bodyW - CFG_CREATE_W - CFG_GAP_SM);
+                if (mouseX >= bodyX && mouseX <= bodyX + inputW && mouseY >= bodyTop && mouseY <= bodyTop + CFG_TOOLBAR_H) {
                     if (button == InputConstants.MOUSE_BUTTON_LEFT) {
                         if (inputTarget != InputTarget.CONFIG_NAME) {
                             GuiSounds.focus();
@@ -1744,10 +1917,10 @@ public final class CsGuiWindow {
                     return true;
                 }
 
-                float createX = bodyX + inputW + 6.0F;
+                float createX = bodyX + inputW + CFG_GAP_SM;
                 if (button == InputConstants.MOUSE_BUTTON_LEFT
-                        && mouseX >= createX && mouseX <= createX + createBtnW
-                        && mouseY >= bodyTop && mouseY <= bodyTop + inputH) {
+                        && mouseX >= createX && mouseX <= createX + CFG_CREATE_W
+                        && mouseY >= bodyTop && mouseY <= bodyTop + CFG_TOOLBAR_H) {
                     String newName = activeText(configNameChars);
                     if (!newName.isEmpty() && ConfigManager.saveAs(newName)) {
                         clearAnimatedChars(configNameChars);
@@ -1758,52 +1931,37 @@ public final class CsGuiWindow {
 
                 if (button == InputConstants.MOUSE_BUTTON_LEFT) {
                     List<String> configs = ConfigManager.listConfigs();
-                    float listTop = bodyTop + inputH + 8.0F;
-                    float listH = Math.max(20.0F, bodyH - inputH - 8.0F);
-                    float cardH = 36.0F;
-                    float contentH = configs.size() * cardH + Math.max(0, configs.size() - 1) * CARD_GAP + 4.0F;
+                    float listTop = bodyTop + CFG_TOOLBAR_H + CFG_GAP_MD;
+                    float listH = Math.max(24.0F, bodyTop + bodyH - listTop);
+                    int cols = bodyW >= 245.0F ? 2 : 1;
+                    float contentH = configsContentHeight(configs.size(), cols);
                     float maxScroll = Math.max(0.0F, contentH - listH);
-                    float cardW = maxScroll > 0.5F ? bodyW - 6.0F : bodyW;
+                    float usableW = maxScroll > 0.5F ? bodyW - 6.0F : bodyW;
+                    float colW = cols == 2 ? (usableW - COLUMN_GAP) * 0.5F : usableW;
 
                     if (mouseY >= listTop && mouseY <= listTop + listH) {
                         for (int i = 0; i < configs.size(); i++) {
                             String cfgName = configs.get(i);
-                            float cyRow = listTop + i * (cardH + CARD_GAP) - smoothScroll;
-                            if (mouseY < cyRow || mouseY > cyRow + cardH) {
+                            int r = i / cols;
+                            int c = i % cols;
+                            float cx = bodyX + c * (colW + COLUMN_GAP);
+                            float cyRow = listTop + r * (CFG_CARD_H + CARD_GAP) - smoothScroll;
+                            if (mouseX < cx || mouseX > cx + colW || mouseY < cyRow || mouseY > cyRow + CFG_CARD_H) {
                                 continue;
                             }
-                            boolean canDelete = !"default".equals(cfgName);
-                            float btnH = 18.0F;
-                            float btnY = cyRow + (cardH - btnH) * 0.5F;
-                            float rightCursor = bodyX + cardW - 8.0F;
+                            float swX = cx + colW - 8.0F - CFG_SWITCH_W;
+                            float btnY = cyRow + (CFG_CARD_H - CFG_BTN_H) * 0.5F;
+                            float saveX = swX - CFG_GAP_SM - CFG_SAVE_W;
 
-                            if (canDelete) {
-                                float delW = 18.0F;
-                                float delX = rightCursor - delW;
-                                if (mouseX >= delX && mouseX <= delX + delW && mouseY >= btnY && mouseY <= btnY + btnH) {
-                                    ConfigManager.deleteConfig(cfgName);
-                                    GuiSounds.delete();
-                                    return true;
-                                }
-                                rightCursor = delX - 4.0F;
-                            }
-
-                            float loadW = 52.0F;
-                            float loadX = rightCursor - loadW;
-                            if (mouseX >= loadX && mouseX <= loadX + loadW && mouseY >= btnY && mouseY <= btnY + btnH) {
-                                ConfigManager.loadConfig(cfgName);
-                                GuiSounds.action();
-                                return true;
-                            }
-                            rightCursor = loadX - 4.0F;
-
-                            float saveW = 54.0F;
-                            float saveX = rightCursor - saveW;
-                            if (mouseX >= saveX && mouseX <= saveX + saveW && mouseY >= btnY && mouseY <= btnY + btnH) {
+                            if (mouseX >= saveX && mouseX <= saveX + CFG_SAVE_W
+                                    && mouseY >= btnY && mouseY <= btnY + CFG_BTN_H) {
                                 ConfigManager.saveAs(cfgName);
                                 GuiSounds.action();
                                 return true;
                             }
+                            ConfigManager.loadConfig(cfgName);
+                            GuiSounds.moduleToggle(true);
+                            return true;
                         }
                     }
                 }
@@ -1861,6 +2019,10 @@ public final class CsGuiWindow {
                         GuiTheme.setCustomSecondary(customSecondarySetting.rawGet());
                         ConfigManager.markDirty();
                     }
+                    return true;
+                }
+            } else if (activeTab == SidebarTab.SCRIPTS) {
+                if (scriptsPanel.mouseClicked(mouseX, mouseY, button, query, bodyX, bodyTop, bodyW, bodyH)) {
                     return true;
                 }
             }
@@ -1921,9 +2083,9 @@ public final class CsGuiWindow {
 
         if (activeTab == SidebarTab.CONFIG) {
             List<String> configs = ConfigManager.listConfigs();
-            float listH = Math.max(20.0F, bodyH - 22.0F - 8.0F);
-            float cardH = 36.0F;
-            float contentH = configs.size() * cardH + Math.max(0, configs.size() - 1) * CARD_GAP + 4.0F;
+            float listH = Math.max(24.0F, bodyH - CFG_TOOLBAR_H - CFG_GAP_MD);
+            int cols = bodyW >= 245.0F ? 2 : 1;
+            float contentH = configsContentHeight(configs.size(), cols);
             float maxScroll = Math.max(0.0F, contentH - listH);
             if (maxScroll > 0.0F) {
                 targetScroll = Math.clamp(targetScroll - (float) scrollY * 18.0F, 0.0F, maxScroll);
@@ -1939,6 +2101,10 @@ public final class CsGuiWindow {
                 targetScroll = Math.clamp(targetScroll - (float) scrollY * 18.0F, 0.0F, maxScroll);
             }
             return true;
+        }
+
+        if (activeTab == SidebarTab.SCRIPTS) {
+            return scriptsPanel.mouseScrolled(scrollY, query, bodyH);
         }
 
         return true;
@@ -1979,6 +2145,8 @@ public final class CsGuiWindow {
                     ConfigManager.markDirty();
                 }
             }
+        } else if (activeTab == SidebarTab.SCRIPTS) {
+            scriptsPanel.mouseDragged(mouseX, mouseY);
         }
     }
 

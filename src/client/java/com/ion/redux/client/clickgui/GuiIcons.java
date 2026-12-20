@@ -23,6 +23,7 @@ public final class GuiIcons {
     public static final String MODE_CIRCLE = "\ue004";
 
     public static final String ICONS2_ARROW_CIRCLE = "B";
+    public static final String ICONS2_REFRESH = "D";
     public static final String ICONS2_CHECK = "i";
     public static final String ICONS2_LAYERS = "G";
     public static final String ICONS2_TILES = "m";
