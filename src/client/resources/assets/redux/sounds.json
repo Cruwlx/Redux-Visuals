@@ -1,0 +1,18 @@
+{
+  "killeffect.blackhole_suction": {
+    "sounds": [
+      {
+        "name": "redux:killeffect/blackhole_suction",
+        "stream": false
+      }
+    ]
+  },
+  "killeffect.blackhole_explosion": {
+    "sounds": [
+      {
+        "name": "redux:killeffect/blackhole_explosion",
+        "stream": false
+      }
+    ]
+  }
+}

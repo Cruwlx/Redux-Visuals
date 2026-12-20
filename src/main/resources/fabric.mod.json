@@ -1,0 +1,33 @@
+{
+	"schemaVersion": 1,
+	"id": "redux",
+	"version": "${version}",
+	"name": "Redux",
+	"authors": [
+		"Crudel"
+	],
+	"license": "GPL-3.0-or-later",
+	"icon": "assets/redux/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.ion.redux.Redux"
+		],
+		"client": [
+			"com.ion.redux.client.ReduxClient"
+		]
+	},
+	"mixins": [
+		"redux.mixins.json",
+		{
+			"config": "redux.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.3",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
