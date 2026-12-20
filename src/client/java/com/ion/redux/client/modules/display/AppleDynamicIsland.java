@@ -5,34 +5,35 @@ import com.ion.redux.client.core.event.impl.EventDisplay;
 import com.ion.redux.client.modules.Category;
 import com.ion.redux.client.modules.Module;
 import com.ion.redux.client.modules.settings.BooleanSetting;
+import com.ion.redux.client.modules.settings.SliderSetting;
 import com.ion.redux.client.render.DisplayUtil;
 import com.ion.redux.client.render.Render2DUtils;
 import com.ion.redux.client.render.color.Color;
 import com.ion.redux.client.render.text.font.Fonts;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
-import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 
-public class AppleDynamicIsland extends Module {
+public class AppleDynamicIsland extends Module implements HudPreviewable {
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
     private static volatile AppleDynamicIsland instance;
 
-    private final BooleanSetting showEvents = addSetting(new BooleanSetting("События", true));
-    private final BooleanSetting showSpeed = addSetting(new BooleanSetting("Скорость", true));
-    private final BooleanSetting showCoords = addSetting(new BooleanSetting("Координаты", true));
-    private final BooleanSetting strongFrost = addSetting(new BooleanSetting("Сильный блюр", false));
+    private final SliderSetting scaleSetting = addSetting(new SliderSetting("Размер", 1.0F, 0.7F, 1.5F, 0.05F));
+    private final BooleanSetting showIcon = addSetting(new BooleanSetting("Иконка", true));
+    private final BooleanSetting showTime = addSetting(new BooleanSetting("Время", true));
+    private final BooleanSetting showLowHp = addSetting(new BooleanSetting("Событие Low HP", true));
+    private final BooleanSetting showCombat = addSetting(new BooleanSetting("Событие боя", true));
+    private final BooleanSetting showItemToast = addSetting(new BooleanSetting("Событие предмета", true));
 
-    private float smoothW = 120.0F;
+    private float smoothW = 64.0F;
     private float smoothH = 20.0F;
     private float bottomEdgeY = 28.0F;
     private int lastSlot = -1;
     private String lastItemName = "";
     private long itemSwitchNanos;
-    private float smoothBps;
     private float smoothHpRatio = 1.0F;
 
     public AppleDynamicIsland() {
@@ -70,26 +71,19 @@ public class AppleDynamicIsland extends Module {
             }
         }
 
-        double dx = mc.player.getX() - mc.player.xo;
-        double dz = mc.player.getZ() - mc.player.zo;
-        float bps = (float) (Math.hypot(dx, dz) * 20.0);
-        smoothBps = AppleGlass.lerp(smoothBps, bps, 8.0F, dt);
-
         boolean survivalLike = !mc.player.isCreative() && !mc.player.isSpectator();
         float playerHp = mc.player.getHealth();
-        boolean lowHp = showEvents.get() && survivalLike && playerHp > 0.0F && playerHp <= 8.0F;
-        LivingEntity target = showEvents.get() ? AppleTargetHUD.getActiveTarget() : null;
-        boolean itemToast = showEvents.get() && !lastItemName.isEmpty()
+        boolean lowHp = showLowHp.get() && survivalLike && playerHp > 0.0F && playerHp <= 8.0F;
+        LivingEntity target = showCombat.get() ? AppleTargetHUD.getActiveTarget() : null;
+        boolean itemToast = showItemToast.get() && !lastItemName.isEmpty()
                 && (System.nanoTime() - itemSwitchNanos) < 1_750_000_000L;
 
         float padX = AppleGlass.PAD_CARD;
         float iconBox = AppleGlass.ICON_BOX;
         float iconGap = AppleGlass.GAP_INNER;
-        float divGap = 6.0F;
         String timeStr = LocalTime.now().format(TIME_FMT);
-        String coordStr = String.format(Locale.ROOT, "%d, %d, %d",
-                mc.player.getBlockX(), mc.player.getBlockY(), mc.player.getBlockZ());
-        String speedStr = String.format(Locale.ROOT, "%.1f bps", smoothBps);
+        boolean icon = showIcon.get();
+        boolean time = showTime.get();
 
         float targetW;
         float targetH = 20.0F;
@@ -106,71 +100,61 @@ public class AppleDynamicIsland extends Module {
             String label = trimName(lastItemName, 20);
             targetW = Math.max(88.0F, padX + 8.0F + AppleGlass.textWidth(label, AppleGlass.TEXT_BODY) + padX);
         } else {
+            if (!icon && !time) {
+                bottomEdgeY = 8.0F;
+                return;
+            }
             mode = "IDLE";
-            float w = padX + iconBox + iconGap + AppleGlass.textWidth(timeStr, AppleGlass.TEXT_BODY);
-            if (showCoords.get()) {
-                w += divGap * 2.0F + iconBox + iconGap + AppleGlass.textWidth(coordStr, AppleGlass.TEXT_BODY);
-            }
-            if (showSpeed.get()) {
-                w += divGap * 2.0F + AppleGlass.textWidth(speedStr, AppleGlass.TEXT_LABEL);
-            }
-            targetW = w + padX;
+            targetW = padX + (icon ? iconBox : 0.0F) + (icon && time ? iconGap : 0.0F)
+                    + (time ? AppleGlass.textWidth(timeStr, AppleGlass.TEXT_BODY) : 0.0F) + padX;
         }
 
         smoothW = AppleGlass.lerp(smoothW, targetW, 12.0F, dt);
         smoothH = AppleGlass.lerp(smoothH, targetH, 12.0F, dt);
         float radius = 10.0F;
+        float scale = scaleSetting.floatValue();
+        float scaledW = smoothW * scale;
+        float scaledH = smoothH * scale;
 
-        float defaultX = (DisplayUtil.width() - smoothW) * 0.5F;
+        float defaultX = (DisplayUtil.width() - scaledW) * 0.5F;
         float defaultY = 8.0F;
-        float[] pos = HudDragManager.begin(graphics, "island", "Dynamic Island", defaultX, defaultY, smoothW, smoothH, radius);
+        float[] pos = HudDragManager.begin(graphics, "island", "Dynamic Island", defaultX, defaultY, scaledW, scaledH, radius * scale);
         try {
-            float x = pos[0];
-            float y = pos[1];
-            float cy = y + smoothH * 0.5F;
-            bottomEdgeY = y + smoothH;
-            Color sync = AppleGlass.iconColor();
+            graphics.pose().pushMatrix();
+            graphics.pose().translate(pos[0], pos[1]);
+            graphics.pose().scale(scale, scale);
+            try {
+                float cy = smoothH * 0.5F;
+                Color sync = AppleGlass.iconColor();
+                AppleGlass.drawIsland(graphics, 0.0F, 0.0F, smoothW, smoothH, radius, 1.0F, false);
 
-            AppleGlass.drawIsland(graphics, x, y, smoothW, smoothH, radius, 1.0F, strongFrost.get());
-
-            switch (mode) {
-                case "LOW_HP" -> renderLowHp(graphics, x, cy, smoothW, playerHp, sync);
-                case "COMBAT" -> renderCombat(graphics, x, cy, smoothW, target, dt, sync);
-                case "ITEM" -> renderItemToast(graphics, x, cy, smoothW, sync);
-                default -> renderIdle(graphics, x, cy, timeStr, coordStr, speedStr, sync);
+                switch (mode) {
+                    case "LOW_HP" -> renderLowHp(graphics, 0.0F, cy, smoothW, playerHp, sync);
+                    case "COMBAT" -> renderCombat(graphics, 0.0F, cy, smoothW, target, dt, sync);
+                    case "ITEM" -> renderItemToast(graphics, 0.0F, cy, sync);
+                    default -> renderIdle(graphics, 0.0F, cy, timeStr, icon, time, sync);
+                }
+            } finally {
+                graphics.pose().popMatrix();
             }
+            bottomEdgeY = pos[1] + scaledH;
         } finally {
             HudDragManager.end(graphics);
         }
     }
 
-    private void renderIdle(GuiGraphicsExtractor graphics, float x, float cy,
-                            String timeStr, String coordStr, String speedStr, Color sync) {
-        int hour = LocalTime.now().getHour();
-        boolean isDay = hour >= 6 && hour < 20;
-        String dayIcon = isDay ? AppleGlass.ICON_SUN : AppleGlass.ICON_MOON;
-
+    private void renderIdle(GuiGraphicsExtractor graphics, float x, float cy, String timeStr,
+                            boolean icon, boolean time, Color sync) {
         float cx = x + AppleGlass.PAD_CARD;
-        AppleGlass.drawIcon(graphics, Fonts.ICONS3, dayIcon, cx, cy, sync);
-        cx += AppleGlass.ICON_BOX + AppleGlass.GAP_INNER;
-        AppleGlass.drawText(graphics, timeStr, cx, cy, AppleGlass.TEXT_BODY, AppleGlass.TEXT_PRIMARY);
-        cx += AppleGlass.textWidth(timeStr, AppleGlass.TEXT_BODY);
-
-        if (showCoords.get()) {
-            cx += 6.0F;
-            AppleGlass.drawDividerV(graphics, cx, cy, 8.0F, 1.0F);
-            cx += 6.0F;
-            AppleGlass.drawIcon(graphics, Fonts.ICONS2, AppleGlass.ICON_PIN, cx, cy, sync);
+        if (icon) {
+            int hour = LocalTime.now().getHour();
+            boolean isDay = hour >= 6 && hour < 20;
+            String dayIcon = isDay ? AppleGlass.ICON_SUN : AppleGlass.ICON_MOON;
+            AppleGlass.drawIcon(graphics, Fonts.ICONS3, dayIcon, cx, cy, sync);
             cx += AppleGlass.ICON_BOX + AppleGlass.GAP_INNER;
-            AppleGlass.drawText(graphics, coordStr, cx, cy, AppleGlass.TEXT_BODY, AppleGlass.TEXT_SECONDARY);
-            cx += AppleGlass.textWidth(coordStr, AppleGlass.TEXT_BODY);
         }
-
-        if (showSpeed.get()) {
-            cx += 6.0F;
-            AppleGlass.drawDividerV(graphics, cx, cy, 8.0F, 1.0F);
-            cx += 6.0F;
-            AppleGlass.drawText(graphics, speedStr, cx, cy, AppleGlass.TEXT_LABEL, AppleGlass.TEXT_MUTED);
+        if (time) {
+            AppleGlass.drawText(graphics, timeStr, cx, cy, AppleGlass.TEXT_BODY, AppleGlass.TEXT_PRIMARY);
         }
     }
 
@@ -198,7 +182,7 @@ public class AppleDynamicIsland extends Module {
                 barW, smoothHpRatio, sync, 1.0F);
     }
 
-    private void renderItemToast(GuiGraphicsExtractor graphics, float x, float cy, float w, Color sync) {
+    private void renderItemToast(GuiGraphicsExtractor graphics, float x, float cy, Color sync) {
         float ageSec = (System.nanoTime() - itemSwitchNanos) / 1.0E9F;
         float fade = ageSec > 1.4F ? Math.clamp((1.75F - ageSec) / 0.35F, 0.0F, 1.0F) : 1.0F;
         Render2DUtils.drawCircle(graphics, x + AppleGlass.PAD_CARD + 2.0F, cy, 2.0F, sync.multiplyAlpha(fade));
@@ -211,5 +195,39 @@ public class AppleDynamicIsland extends Module {
             return "";
         }
         return text.length() <= maxLen ? text : text.substring(0, Math.max(1, maxLen - 3)) + "...";
+    }
+
+    @Override
+    public float previewHeight() {
+        return 40.0F;
+    }
+
+    @Override
+    public void renderPreview(GuiGraphicsExtractor graphics, float x, float y, float width, float height, float alpha, float dt) {
+        boolean icon = showIcon.get();
+        boolean time = showTime.get();
+        if (!icon && !time) {
+            return;
+        }
+        String timeStr = LocalTime.now().format(TIME_FMT);
+        float w = AppleGlass.PAD_CARD + (icon ? AppleGlass.ICON_BOX : 0.0F) + (icon && time ? AppleGlass.GAP_INNER : 0.0F)
+                + (time ? AppleGlass.textWidth(timeStr, AppleGlass.TEXT_BODY) : 0.0F) + AppleGlass.PAD_CARD;
+        float h = 20.0F;
+        HudPreviewable.withCenteredScale(graphics, x, y, width, height, w, h, 6.0F, 1.0F, () -> {
+            Color sync = AppleGlass.iconColor().multiplyAlpha(alpha);
+            AppleGlass.drawIsland(graphics, 0.0F, 0.0F, w, h, 10.0F, alpha, false);
+            float cx = AppleGlass.PAD_CARD;
+            float cy = h * 0.5F;
+            if (icon) {
+                int hour = LocalTime.now().getHour();
+                boolean isDay = hour >= 6 && hour < 20;
+                String dayIcon = isDay ? AppleGlass.ICON_SUN : AppleGlass.ICON_MOON;
+                AppleGlass.drawIcon(graphics, Fonts.ICONS3, dayIcon, cx, cy, sync);
+                cx += AppleGlass.ICON_BOX + AppleGlass.GAP_INNER;
+            }
+            if (time) {
+                AppleGlass.drawText(graphics, timeStr, cx, cy, AppleGlass.TEXT_BODY, AppleGlass.TEXT_PRIMARY.multiplyAlpha(alpha));
+            }
+        });
     }
 }

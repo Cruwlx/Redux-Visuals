@@ -287,8 +287,6 @@ public final class HudDragManager {
             float tagAlpha = e.hoverProgress * 0.92F;
             Render2DUtils.drawRoundedRect(graphics, tagX, tagY, tagW, tagH, 4.0F,
                     Color.rgba(16, 17, 21, 188).multiplyAlpha(tagAlpha));
-            Render2DUtils.drawRoundedOutline(graphics, tagX, tagY, tagW, tagH, 4.0F, 0.5F,
-                    Color.rgba(255, 255, 255, 24).multiplyAlpha(tagAlpha));
             AppleGlass.drawTextCentered(graphics, caption, tagX + tagW * 0.5F, tagY + tagH * 0.5F,
                     tagSize, AppleGlass.TEXT_PRIMARY.multiplyAlpha(tagAlpha));
         }

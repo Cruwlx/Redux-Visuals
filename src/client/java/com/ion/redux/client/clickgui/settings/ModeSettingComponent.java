@@ -1,6 +1,7 @@
 package com.ion.redux.client.clickgui.settings;
 
 import com.ion.redux.client.clickgui.GuiIcons;
+import com.ion.redux.client.clickgui.GuiSounds;
 import com.ion.redux.client.clickgui.GuiTheme;
 import com.ion.redux.client.modules.settings.ModeSetting;
 import com.ion.redux.client.render.color.Color;
@@ -55,6 +56,12 @@ public final class ModeSettingComponent extends SettingComponent<ModeSetting> {
         if (button != InputConstants.MOUSE_BUTTON_LEFT || !isHovered(mouseX, mouseY)) {
             return false;
         }
-        return chipGrid.handleClick(x, y + HEADER_HEIGHT, PAD_X, mouseX, mouseY, setting::set);
+        return chipGrid.handleClick(x, y + HEADER_HEIGHT, PAD_X, mouseX, mouseY, selected -> {
+            String prev = setting.get();
+            setting.set(selected);
+            if (!setting.get().equals(prev)) {
+                GuiSounds.modeSelect();
+            }
+        });
     }
 }

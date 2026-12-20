@@ -60,6 +60,7 @@ public final class AppleGlass {
     public static final String ICON_SUN = "T";
     public static final String ICON_MOON = "8";
     public static final String ICON_CLOUD = "H";
+    public static final String ICON_GLOBE = "J";
 
     public static final Color TEXT_PRIMARY = Color.rgb(245, 246, 248);
     public static final Color TEXT_SECONDARY = Color.rgb(190, 194, 202);
@@ -219,9 +220,6 @@ public final class AppleGlass {
                 .tint(GuiTheme.WINDOW_COLOR)
                 .alpha(alpha)
                 .render(graphics);
-
-        Render2DUtils.drawRoundedOutline(graphics, x, y, w, h, radius, 0.5F,
-                HAIRLINE.multiplyAlpha(alpha));
     }
 
     public static void drawAccentGlass(GuiGraphicsExtractor graphics, float x, float y, float w, float h,
@@ -233,8 +231,6 @@ public final class AppleGlass {
         if (AppleStyle.isNormal()) {
             Render2DUtils.drawRoundedRect(graphics, x, y, w, h, radius,
                     Color.rgba(255, 255, 255, 18).lerp(sync.withAlpha(52), 0.32F).multiplyAlpha(alpha));
-            Render2DUtils.drawRoundedOutline(graphics, x, y, w, h, radius, 0.5F,
-                    Color.rgba(255, 255, 255, 32).lerp(sync.withAlpha(76), 0.32F).multiplyAlpha(alpha));
             return;
         }
         Color tl = Color.rgb(255, 255, 255).lerp(sync, 0.30F).withAlpha(58);
@@ -247,9 +243,6 @@ public final class AppleGlass {
                 .gradient(tl, br)
                 .alpha(alpha)
                 .render(graphics);
-
-        Render2DUtils.drawRoundedOutline(graphics, x, y, w, h, radius, 0.5F,
-                Color.rgba(255, 255, 255, 38).lerp(sync.withAlpha(72), 0.32F).multiplyAlpha(alpha));
     }
 
     public static void drawProgressBar(GuiGraphicsExtractor graphics, float x, float y, float w,
@@ -280,8 +273,6 @@ public final class AppleGlass {
                                     float x, float y, float size, float radius, float alpha) {
         Render2DUtils.drawRoundedRect(graphics, x, y, size, size, radius,
                 Color.rgba(255, 255, 255, 14).multiplyAlpha(alpha));
-        Render2DUtils.drawRoundedOutline(graphics, x, y, size, size, radius, 0.5F,
-                HAIRLINE.multiplyAlpha(alpha));
         GuiIcons.drawIcon(graphics, iconFont, icon, x + size * 0.5F, y + size * 0.5F,
                 size * 0.48F, iconColor().multiplyAlpha(alpha));
     }

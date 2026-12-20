@@ -20,7 +20,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.EntityHitResult;
 import org.jspecify.annotations.Nullable;
 
-public class CrossHair extends Module {
+public class CrossHair extends Module implements HudPreviewable {
     private static final String MODE_RECOVERY = "Восстановление";
     private static final String MODE_SHRINK = "Уменьшение";
 
@@ -155,6 +155,72 @@ public class CrossHair extends Module {
                     .roundCap(true)
                     .softness(0.75F)
                     .color(Color.rgba(0, 0, 0, 120))
+                    .render(graphics);
+            Render2DUtils.arc(cx, cy, 0.05F)
+                    .thickness(1.6F)
+                    .progress(1.0F)
+                    .roundCap(true)
+                    .additive(useAdditive)
+                    .color(baseColor.lerp(Color.rgb(255, 255, 255), 0.45F))
+                    .render(graphics);
+        }
+    }
+
+    @Override
+    public float previewHeight() {
+        return 46.0F;
+    }
+
+    @Override
+    public void renderPreview(GuiGraphicsExtractor graphics, float x, float y, float width, float height, float alpha, float dt) {
+        float cx = x + width * 0.5F;
+        float cy = y + height * 0.5F;
+        boolean shrinkMode = mode.is(MODE_SHRINK);
+        float cycle = (System.nanoTime() / 1.0E9F) % 1.4F / 1.4F;
+        float cooldown = Math.clamp(cycle, 0.15F, 1.0F);
+        float progress = shrinkMode ? (1.0F - cooldown) : cooldown;
+        float r = Math.min(radius.floatValue(), Math.min(width, height) * 0.36F);
+        float t = thickness.floatValue();
+        boolean caps = roundCaps.isEnabled();
+        boolean useAdditive = additive.isEnabled();
+        Color baseColor = color.get().multiplyAlpha(alpha);
+        Color highlight = baseColor.lerp(Color.rgb(255, 255, 255), 0.28F).withAlpha(baseColor.alpha());
+
+        Render2DUtils.arc(cx, cy, r)
+                .thickness(t + 1.0F)
+                .progress(1.0F)
+                .roundCap(true)
+                .softness(1.25F)
+                .color(Color.rgba(0, 0, 0, 96).multiplyAlpha(alpha))
+                .render(graphics);
+
+        int trackAlpha = shrinkMode ? 120 : 50;
+        Render2DUtils.arc(cx, cy, r)
+                .thickness(Math.max(0.75F, t * 0.85F))
+                .progress(1.0F)
+                .roundCap(true)
+                .color(Color.rgba(255, 255, 255, trackAlpha).multiplyAlpha(alpha))
+                .render(graphics);
+
+        if (progress > 0.002F) {
+            Render2DUtils.arc(cx, cy, r)
+                    .thickness(t)
+                    .progress(progress)
+                    .startAngle(0.0F)
+                    .anchoredStart(true)
+                    .roundCap(caps)
+                    .additive(useAdditive)
+                    .verticalGradient(highlight, baseColor)
+                    .render(graphics);
+        }
+
+        if (centerDot.isEnabled()) {
+            Render2DUtils.arc(cx, cy, 0.05F)
+                    .thickness(2.6F)
+                    .progress(1.0F)
+                    .roundCap(true)
+                    .softness(0.75F)
+                    .color(Color.rgba(0, 0, 0, 120).multiplyAlpha(alpha))
                     .render(graphics);
             Render2DUtils.arc(cx, cy, 0.05F)
                     .thickness(1.6F)

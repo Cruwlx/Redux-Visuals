@@ -1,6 +1,7 @@
 package com.ion.redux.client.clickgui.settings;
 
 import com.ion.redux.client.clickgui.GuiIcons;
+import com.ion.redux.client.clickgui.GuiSounds;
 import com.ion.redux.client.clickgui.GuiTheme;
 import com.ion.redux.client.modules.settings.SliderSetting;
 import com.ion.redux.client.render.Render2DUtils;
@@ -127,7 +128,12 @@ public final class SliderSettingComponent extends SettingComponent<SliderSetting
     private void updateValue(double mouseX) {
         float tx = trackX(x, width);
         float tw = Math.max(1.0F, trackWidth(width));
+        float prev = setting.normalized();
         float progress = Math.clamp((float) ((mouseX - tx) / tw), 0.0F, 1.0F);
         setting.setNormalized(progress);
+        float next = setting.normalized();
+        if (Math.abs(next - prev) > 0.0001F) {
+            GuiSounds.sliderTick(next);
+        }
     }
 }

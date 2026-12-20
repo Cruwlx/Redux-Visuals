@@ -14,5 +14,117 @@
         "stream": false
       }
     ]
+  },
+  "gui.open": {
+    "sounds": [
+      {
+        "name": "redux:gui/open",
+        "stream": false
+      }
+    ]
+  },
+  "gui.close": {
+    "sounds": [
+      {
+        "name": "redux:gui/close",
+        "stream": false
+      }
+    ]
+  },
+  "gui.hover": {
+    "sounds": [
+      {
+        "name": "redux:gui/hover",
+        "stream": false
+      }
+    ]
+  },
+  "gui.category": {
+    "sounds": [
+      {
+        "name": "redux:gui/category",
+        "stream": false
+      }
+    ]
+  },
+  "gui.module_on": {
+    "sounds": [
+      {
+        "name": "redux:gui/module_on",
+        "stream": false
+      }
+    ]
+  },
+  "gui.module_off": {
+    "sounds": [
+      {
+        "name": "redux:gui/module_off",
+        "stream": false
+      }
+    ]
+  },
+  "gui.expand": {
+    "sounds": [
+      {
+        "name": "redux:gui/expand",
+        "stream": false
+      }
+    ]
+  },
+  "gui.collapse": {
+    "sounds": [
+      {
+        "name": "redux:gui/collapse",
+        "stream": false
+      }
+    ]
+  },
+  "gui.toggle_on": {
+    "sounds": [
+      {
+        "name": "redux:gui/toggle_on",
+        "stream": false
+      }
+    ]
+  },
+  "gui.toggle_off": {
+    "sounds": [
+      {
+        "name": "redux:gui/toggle_off",
+        "stream": false
+      }
+    ]
+  },
+  "gui.select": {
+    "sounds": [
+      {
+        "name": "redux:gui/select",
+        "stream": false
+      }
+    ]
+  },
+  "gui.slider": {
+    "sounds": [
+      {
+        "name": "redux:gui/slider",
+        "stream": false
+      }
+    ]
+  },
+  "gui.action": {
+    "sounds": [
+      {
+        "name": "redux:gui/action",
+        "stream": false
+      }
+    ]
+  },
+  "gui.delete": {
+    "sounds": [
+      {
+        "name": "redux:gui/delete",
+        "stream": false
+      }
+    ]
   }
 }

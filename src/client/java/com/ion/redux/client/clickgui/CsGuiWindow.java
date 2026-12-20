@@ -6,12 +6,14 @@ import com.ion.redux.client.core.config.ConfigManager;
 import com.ion.redux.client.modules.Category;
 import com.ion.redux.client.modules.Module;
 import com.ion.redux.client.modules.ModuleRegister;
+import com.ion.redux.client.modules.display.AppleStyle;
 import com.ion.redux.client.modules.settings.ColorSetting;
 import com.ion.redux.client.modules.settings.ModeSetting;
 import com.ion.redux.client.render.DisplayUtil;
 import com.ion.redux.client.render.Render2DUtils;
 import com.ion.redux.client.render.blur.BlurType;
 import com.ion.redux.client.render.color.Color;
+import com.ion.redux.client.render.glass.LiquidGlass;
 import com.ion.redux.client.render.head.PlayerHead;
 import com.ion.redux.client.render.text.TextAlign;
 import com.ion.redux.client.render.text.VerticalAlign;
@@ -207,6 +209,14 @@ public final class CsGuiWindow {
     private float targetSidebarScroll;
     private float smoothSidebarScroll;
 
+    private boolean suppressHover;
+    private boolean seedHoverState = true;
+    private @Nullable Module lastHoveredModule;
+    private @Nullable SidebarTab lastHoveredTab;
+    private @Nullable Module lastHoveredBind;
+    private int lastHoveredThemeIdx = -1;
+    private boolean lastHoveredReset;
+
     public CsGuiWindow() {
         for (Category category : Category.values()) {
             List<ModuleComponent> list = new ArrayList<>();
@@ -240,6 +250,10 @@ public final class CsGuiWindow {
         this.targetY = y;
     }
 
+    public void setSuppressHover(boolean suppressHover) {
+        this.suppressHover = suppressHover;
+    }
+
     public void onOpen() {
         this.tabAnimTime = 0.0F;
         this.listeningBindModule = null;
@@ -252,6 +266,16 @@ public final class CsGuiWindow {
         this.resetHover = 0.0F;
         this.curWidth = this.targetWidth;
         this.curHeight = this.targetHeight;
+        resetHoverTracking();
+    }
+
+    private void resetHoverTracking() {
+        this.seedHoverState = true;
+        this.lastHoveredModule = null;
+        this.lastHoveredTab = null;
+        this.lastHoveredBind = null;
+        this.lastHoveredThemeIdx = -1;
+        this.lastHoveredReset = false;
     }
 
     public boolean isSearchFocused() {
@@ -288,8 +312,10 @@ public final class CsGuiWindow {
                     || keyCode == InputConstants.KEY_BACKSPACE
                     || keyCode == InputConstants.KEY_DELETE) {
                 listeningBindModule.setKeyCode(InputConstants.UNKNOWN.getValue());
+                GuiSounds.delete();
             } else {
                 listeningBindModule.setKeyCode(keyCode);
+                GuiSounds.action();
             }
             listeningBindModule = null;
             return true;
@@ -310,6 +336,7 @@ public final class CsGuiWindow {
             if (keyCode == InputConstants.KEY_ESCAPE) {
                 if (!activeText(targetList).isEmpty()) {
                     clearAnimatedChars(targetList);
+                    GuiSounds.delete();
                 }
                 inputTarget = InputTarget.NONE;
                 return true;
@@ -318,7 +345,9 @@ public final class CsGuiWindow {
                 if (inputTarget == InputTarget.CONFIG_NAME) {
                     String name = activeText(configNameChars);
                     if (!name.isEmpty()) {
-                        ConfigManager.saveAs(name);
+                        if (ConfigManager.saveAs(name)) {
+                            GuiSounds.action();
+                        }
                         clearAnimatedChars(configNameChars);
                     }
                 }
@@ -365,6 +394,8 @@ public final class CsGuiWindow {
         this.tabAnimTime = 0.0F;
         this.targetScroll = 0.0F;
         this.smoothScroll = 0.0F;
+        resetHoverTracking();
+        GuiSounds.category();
     }
 
     private void releaseAll() {
@@ -411,9 +442,16 @@ public final class CsGuiWindow {
         resizeCornerHover += (targetCornerHover - resizeCornerHover) * Math.min(1.0F, dt * 14.0F);
 
         boolean showReset = !dragging && !resizingCorner && (isNearResetCorner(mouseX, mouseY, w, h) || overReset);
+        boolean hoverResetNow = showReset && isOverResetButton(mouseX, mouseY, w, h);
+        if (hoverResetNow != lastHoveredReset) {
+            if (hoverResetNow && canPlayHover()) {
+                GuiSounds.hoverItem();
+            }
+            lastHoveredReset = hoverResetNow;
+        }
         float resetSpeed = showReset ? 9.0F : 7.0F;
         resetReveal += ((showReset ? 1.0F : 0.0F) - resetReveal) * Math.min(1.0F, dt * resetSpeed);
-        resetHover += (((showReset && isOverResetButton(mouseX, mouseY, w, h)) ? 1.0F : 0.0F) - resetHover)
+        resetHover += ((hoverResetNow ? 1.0F : 0.0F) - resetHover)
                 * Math.min(1.0F, dt * 14.0F);
 
         float sbW = sidebarWidth(w);
@@ -433,13 +471,26 @@ public final class CsGuiWindow {
                     shadowClr.multiplyAlpha(panelOpacity * shadowAlpha));
         }
         if (panelOpacity > 0.01F) {
-            Render2DUtils.blur(x, y, w, h)
-                    .radius(WINDOW_RADIUS)
-                    .type(BlurType.KAWASE)
-                    .strength(4)
-                    .tint(blurTint)
-                    .alpha(panelOpacity)
-                    .render(graphics);
+            if (AppleStyle.isNormal()) {
+                Render2DUtils.blur(x, y, w, h)
+                        .radius(WINDOW_RADIUS)
+                        .type(BlurType.KAWASE)
+                        .strength(4)
+                        .tint(blurTint)
+                        .alpha(panelOpacity)
+                        .render(graphics);
+            } else {
+                Color glassTl = Color.rgba(22, 24, 30, 128);
+                Color glassBr = Color.rgba(14, 15, 19, 148);
+                LiquidGlass.of(x, y, w, h)
+                        .radius(WINDOW_RADIUS)
+                        .style(LiquidGlass.Style.CARD)
+                        .strongFrost(true)
+                        .blurStrength(3)
+                        .gradient(glassTl, glassBr)
+                        .alpha(panelOpacity)
+                        .render(graphics);
+            }
 
             Render2DUtils.rect(x, y, sbW, h)
                     .radius(WINDOW_RADIUS, 0.0F, 0.0F, WINDOW_RADIUS)
@@ -484,6 +535,11 @@ public final class CsGuiWindow {
                 renderResetButton(graphics, w, h, panelOpacity, accent);
             }
         }
+        seedHoverState = false;
+    }
+
+    private boolean canPlayHover() {
+        return !suppressHover && !seedHoverState && !dragging && !resizingCorner;
     }
 
     private List<ModuleComponent> filteredModules(String query) {
@@ -608,6 +664,7 @@ public final class CsGuiWindow {
                 float cursor = y + SIDEBAR_TOP_PAD - smoothSidebarScroll;
                 SidebarSection currentSection = null;
                 SidebarTab[] tabs = SidebarTab.values();
+                SidebarTab hoveredTab = null;
                 float speed = Math.min(1.0F, dt * 14.0F);
 
                 for (int i = 0; i < tabs.length; i++) {
@@ -628,6 +685,9 @@ public final class CsGuiWindow {
                     boolean hovered = mouseX >= itemX && mouseX <= itemX + itemW
                             && mouseY >= cursor && mouseY <= cursor + TAB_HEIGHT
                             && mouseY <= cardY - USER_CARD_GAP;
+                    if (hovered) {
+                        hoveredTab = tab;
+                    }
                     boolean active = tab == activeTab;
 
                     tabHover[i] += ((hovered && !active ? 1.0F : 0.0F) - tabHover[i]) * speed;
@@ -654,6 +714,12 @@ public final class CsGuiWindow {
                             .render(graphics);
 
                     cursor += TAB_HEIGHT + TAB_GAP;
+                }
+                if (hoveredTab != lastHoveredTab) {
+                    if (hoveredTab != null && hoveredTab != activeTab && canPlayHover()) {
+                        GuiSounds.hoverTab();
+                    }
+                    lastHoveredTab = hoveredTab;
                 }
             } finally {
                 graphics.disableScissor();
@@ -956,6 +1022,7 @@ public final class CsGuiWindow {
                     colY[c] = bodyTop - smoothScroll;
                 }
 
+                Module hoveredMod = null;
                 for (int i = 0; i < list.size(); i++) {
                     int c = i % cols;
                     float cx = bodyX + c * (colW + COLUMN_GAP);
@@ -983,10 +1050,19 @@ public final class CsGuiWindow {
                             } finally {
                                 graphics.pose().popMatrix();
                             }
+                            if (hoveredMod == null && comp.isHovered(mx, my)) {
+                                hoveredMod = comp.module();
+                            }
                         }
                     }
 
                     colY[c] += ch + CARD_GAP;
+                }
+                if (hoveredMod != lastHoveredModule) {
+                    if (hoveredMod != null && canPlayHover()) {
+                        GuiSounds.hoverModule();
+                    }
+                    lastHoveredModule = hoveredMod;
                 }
             } finally {
                 graphics.disableScissor();
@@ -1024,6 +1100,9 @@ public final class CsGuiWindow {
         if (sx1 > sx0 && sy1 > sy0) {
             graphics.enableScissor(sx0, sy0, sx1, sy1);
             try {
+                boolean insideBody = mouseX >= bodyX && mouseX <= bodyX + bodyW
+                        && mouseY >= bodyTop && mouseY <= bodyTop + bodyH;
+                Module hoveredBind = null;
                 for (int i = 0; i < modules.size(); i++) {
                     Module mod = modules.get(i);
                     int r = i / cols;
@@ -1032,6 +1111,9 @@ public final class CsGuiWindow {
                     float ry = bodyTop + r * (rowH + CARD_GAP) - smoothScroll;
                     if (ry + rowH < clipTop - 4.0F || ry > bodyTop + bodyH + 4.0F) {
                         continue;
+                    }
+                    if (insideBody && mouseX >= rx && mouseX <= rx + colW && mouseY >= ry && mouseY <= ry + rowH) {
+                        hoveredBind = mod;
                     }
 
                     float delay = i * (STAGGER_DELAY * 0.65F);
@@ -1082,6 +1164,12 @@ public final class CsGuiWindow {
                     } finally {
                         graphics.pose().popMatrix();
                     }
+                }
+                if (hoveredBind != lastHoveredBind) {
+                    if (hoveredBind != null && canPlayHover()) {
+                        GuiSounds.hoverItem();
+                    }
+                    lastHoveredBind = hoveredBind;
                 }
             } finally {
                 graphics.disableScissor();
@@ -1311,6 +1399,9 @@ public final class CsGuiWindow {
             graphics.enableScissor(sx0, sy0, sx1, sy1);
             try {
                 int currentRgb = GuiTheme.targetAccentColor().argb();
+                boolean insideThemesBody = mouseX >= bodyX && mouseX <= bodyX + bodyW
+                        && mouseY >= bodyTop && mouseY <= bodyTop + bodyH;
+                int hoveredThemeIdx = -1;
                 for (int i = 0; i < presets.size(); i++) {
                     GuiTheme.ThemePreset preset = presets.get(i);
                     int presetIdx = GuiTheme.PRESETS.indexOf(preset);
@@ -1329,6 +1420,9 @@ public final class CsGuiWindow {
                     float cy = bodyTop + r * (cardH + CARD_GAP) - smoothScroll;
                     if (cy + cardH < clipTop - 4.0F || cy > bodyTop + bodyH + 4.0F) {
                         continue;
+                    }
+                    if (insideThemesBody && mouseX >= cx && mouseX <= cx + colW && mouseY >= cy && mouseY <= cy + cardH) {
+                        hoveredThemeIdx = presetIdx;
                     }
 
                     float delay = i * STAGGER_DELAY;
@@ -1412,6 +1506,12 @@ public final class CsGuiWindow {
                     } finally {
                         graphics.pose().popMatrix();
                     }
+                }
+                if (hoveredThemeIdx != lastHoveredThemeIdx) {
+                    if (hoveredThemeIdx >= 0 && canPlayHover()) {
+                        GuiSounds.hoverItem();
+                    }
+                    lastHoveredThemeIdx = hoveredThemeIdx;
                 }
 
                 int rows = (presets.size() + cols - 1) / cols;
@@ -1520,11 +1620,17 @@ public final class CsGuiWindow {
 
         if (mouseX >= searchX && mouseX <= searchX + searchW && mouseY >= searchY && mouseY <= searchY + SEARCH_HEIGHT) {
             if (button == InputConstants.MOUSE_BUTTON_LEFT) {
+                if (inputTarget != InputTarget.SEARCH) {
+                    GuiSounds.focus();
+                }
                 inputTarget = InputTarget.SEARCH;
                 listeningBindModule = null;
                 cursorTimer = 0.0F;
             } else if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
-                clearAnimatedChars(searchChars);
+                if (!activeText(searchChars).isEmpty()) {
+                    clearAnimatedChars(searchChars);
+                    GuiSounds.delete();
+                }
             }
             return true;
         }
@@ -1613,6 +1719,7 @@ public final class CsGuiWindow {
                     if (mouseX >= rx && mouseX <= rx + colW && mouseY >= ry && mouseY <= ry + rowH) {
                         Module target = modules.get(i);
                         listeningBindModule = listeningBindModule == target ? null : target;
+                        GuiSounds.modeSelect();
                         return true;
                     }
                 }
@@ -1623,10 +1730,16 @@ public final class CsGuiWindow {
                 float inputW = Math.max(80.0F, bodyW - createBtnW - 6.0F);
                 if (mouseX >= bodyX && mouseX <= bodyX + inputW && mouseY >= bodyTop && mouseY <= bodyTop + inputH) {
                     if (button == InputConstants.MOUSE_BUTTON_LEFT) {
+                        if (inputTarget != InputTarget.CONFIG_NAME) {
+                            GuiSounds.focus();
+                        }
                         inputTarget = InputTarget.CONFIG_NAME;
                         cursorTimer = 0.0F;
                     } else if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
-                        clearAnimatedChars(configNameChars);
+                        if (!activeText(configNameChars).isEmpty()) {
+                            clearAnimatedChars(configNameChars);
+                            GuiSounds.delete();
+                        }
                     }
                     return true;
                 }
@@ -1638,6 +1751,7 @@ public final class CsGuiWindow {
                     String newName = activeText(configNameChars);
                     if (!newName.isEmpty() && ConfigManager.saveAs(newName)) {
                         clearAnimatedChars(configNameChars);
+                        GuiSounds.action();
                     }
                     return true;
                 }
@@ -1668,6 +1782,7 @@ public final class CsGuiWindow {
                                 float delX = rightCursor - delW;
                                 if (mouseX >= delX && mouseX <= delX + delW && mouseY >= btnY && mouseY <= btnY + btnH) {
                                     ConfigManager.deleteConfig(cfgName);
+                                    GuiSounds.delete();
                                     return true;
                                 }
                                 rightCursor = delX - 4.0F;
@@ -1677,6 +1792,7 @@ public final class CsGuiWindow {
                             float loadX = rightCursor - loadW;
                             if (mouseX >= loadX && mouseX <= loadX + loadW && mouseY >= btnY && mouseY <= btnY + btnH) {
                                 ConfigManager.loadConfig(cfgName);
+                                GuiSounds.action();
                                 return true;
                             }
                             rightCursor = loadX - 4.0F;
@@ -1685,6 +1801,7 @@ public final class CsGuiWindow {
                             float saveX = rightCursor - saveW;
                             if (mouseX >= saveX && mouseX <= saveX + saveW && mouseY >= btnY && mouseY <= btnY + btnH) {
                                 ConfigManager.saveAs(cfgName);
+                                GuiSounds.action();
                                 return true;
                             }
                         }
@@ -1715,6 +1832,7 @@ public final class CsGuiWindow {
                             customThemeSetting.set(GuiTheme.targetAccentColor());
                             customSecondarySetting.set(GuiTheme.targetSwitchOnColor());
                             ConfigManager.markDirty();
+                            GuiSounds.themeSelect();
                             return true;
                         }
                     }
@@ -1995,6 +2113,7 @@ public final class CsGuiWindow {
         targetHeight = DEFAULT_HEIGHT;
         targetX = centerX - DEFAULT_WIDTH * 0.5F;
         targetY = centerY - DEFAULT_HEIGHT * 0.5F;
+        GuiSounds.action();
     }
 
     public @Nullable Module hoveredModule(double mouseX, double mouseY) {

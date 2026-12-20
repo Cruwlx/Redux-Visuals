@@ -1,6 +1,7 @@
 package com.ion.redux.client.clickgui.settings;
 
 import com.ion.redux.client.clickgui.GuiIcons;
+import com.ion.redux.client.clickgui.GuiSounds;
 import com.ion.redux.client.clickgui.GuiTheme;
 import com.ion.redux.client.modules.settings.ColorSetting;
 import com.ion.redux.client.render.Render2DUtils;
@@ -258,8 +259,10 @@ public final class ColorSettingComponent extends SettingComponent<ColorSetting> 
                 if (mouseX >= themeX && mouseX <= themeX + themeW && mouseY >= pillY && mouseY <= pillY + pillH) {
                     if (!setting.isUseThemeColor()) {
                         setting.setUseThemeColor(true);
+                        GuiSounds.modeSelect();
                     } else {
                         pickerOpen = !pickerOpen;
+                        GuiSounds.pickerToggle(pickerOpen);
                     }
                     return true;
                 }
@@ -267,13 +270,16 @@ public final class ColorSettingComponent extends SettingComponent<ColorSetting> 
                     if (setting.isUseThemeColor()) {
                         setting.setUseThemeColor(false);
                         pickerOpen = true;
+                        GuiSounds.modeSelect();
                     } else {
                         pickerOpen = !pickerOpen;
+                        GuiSounds.pickerToggle(pickerOpen);
                     }
                     return true;
                 }
             }
             pickerOpen = !pickerOpen;
+            GuiSounds.pickerToggle(pickerOpen);
             return true;
         }
 
@@ -349,15 +355,23 @@ public final class ColorSettingComponent extends SettingComponent<ColorSetting> 
     private void updateHue(double mouseX) {
         float innerX = x + PAD_X;
         float innerWidth = Math.max(1.0F, width - PAD_X * 2.0F);
+        float prev = setting.hue();
         float hue = Math.clamp((float) ((mouseX - innerX) / innerWidth), 0.0F, 1.0F);
         setting.setHue(hue);
+        if (Math.abs(setting.hue() - prev) > 0.005F) {
+            GuiSounds.sliderTick(setting.hue());
+        }
     }
 
     private void updateAlpha(double mouseX) {
         float innerX = x + PAD_X;
         float innerWidth = Math.max(1.0F, width - PAD_X * 2.0F);
+        float prev = setting.alpha();
         float alpha = Math.clamp((float) ((mouseX - innerX) / innerWidth), 0.0F, 1.0F);
         setting.setAlpha(alpha);
+        if (Math.abs(setting.alpha() - prev) > 0.005F) {
+            GuiSounds.sliderTick(setting.alpha());
+        }
     }
 
     private boolean isHeaderHovered(double mouseX, double mouseY) {

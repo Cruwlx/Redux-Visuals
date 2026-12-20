@@ -1,6 +1,7 @@
 package com.ion.redux.client.clickgui.settings;
 
 import com.ion.redux.client.clickgui.GuiIcons;
+import com.ion.redux.client.clickgui.GuiSounds;
 import com.ion.redux.client.clickgui.GuiTheme;
 import com.ion.redux.client.modules.settings.MultiModeSetting;
 import com.ion.redux.client.render.color.Color;
@@ -55,6 +56,9 @@ public final class MultiModeSettingComponent extends SettingComponent<MultiModeS
         if (button != InputConstants.MOUSE_BUTTON_LEFT || !isHovered(mouseX, mouseY)) {
             return false;
         }
-        return chipGrid.handleClick(x, y + HEADER_HEIGHT, PAD_X, mouseX, mouseY, setting::toggle);
+        return chipGrid.handleClick(x, y + HEADER_HEIGHT, PAD_X, mouseX, mouseY, option -> {
+            setting.toggle(option);
+            GuiSounds.multiModeToggle(setting.isEnabled(option));
+        });
     }
 }

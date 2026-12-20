@@ -1,6 +1,7 @@
 package com.ion.redux.client.clickgui.settings;
 
 import com.ion.redux.client.clickgui.GuiIcons;
+import com.ion.redux.client.clickgui.GuiSounds;
 import com.ion.redux.client.clickgui.GuiTheme;
 import com.ion.redux.client.modules.settings.BooleanSetting;
 import com.ion.redux.client.render.Render2DUtils;
@@ -106,6 +107,7 @@ public final class BooleanSettingComponent extends SettingComponent<BooleanSetti
             return false;
         }
         setting.toggle();
+        GuiSounds.checkbox(setting.isEnabled());
         return true;
     }
 }

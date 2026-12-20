@@ -3,6 +3,8 @@ package com.ion.redux.client.clickgui;
 import com.ion.redux.client.ReduxClient;
 import com.ion.redux.client.core.config.ConfigManager;
 import com.ion.redux.client.modules.Module;
+import com.ion.redux.client.modules.display.AppleGlass;
+import com.ion.redux.client.modules.display.AppleStyle;
 import com.ion.redux.client.render.DisplayUtil;
 import com.ion.redux.client.render.Render2DUtils;
 import com.ion.redux.client.render.batch.DisplayBatcher;
@@ -51,6 +53,7 @@ public final class ClickGuiScreen extends Screen {
         window.onOpen();
         centerWindow();
         Minecraft.getInstance().onTextInputFocusChange(this, false);
+        GuiSounds.open();
     }
 
     private void centerWindow() {
@@ -63,11 +66,17 @@ public final class ClickGuiScreen extends Screen {
     }
 
     public void requestClose() {
-        closing = true;
+        if (!closing) {
+            closing = true;
+            GuiSounds.close();
+        }
     }
 
     public void cancelClose() {
-        closing = false;
+        if (closing) {
+            closing = false;
+            GuiSounds.open();
+        }
     }
 
     public boolean isClosing() {
@@ -123,6 +132,7 @@ public final class ClickGuiScreen extends Screen {
 
             Module hovered = null;
             if (window != null) {
+                window.setSuppressHover(closing);
                 window.render(graphics, scaledMouseX, scaledMouseY, dt);
                 if (!closing) {
                     hovered = window.hoveredModule(scaledMouseX, scaledMouseY);
@@ -150,13 +160,17 @@ public final class ClickGuiScreen extends Screen {
         float barY = uiHeight - barHeight - 16.0F;
 
         if (GuiTheme.WINDOW_OPACITY > 0.01F) {
-            Render2DUtils.blur(barX, barY, barWidth, barHeight)
-                    .radius(7.0F)
-                    .type(BlurType.KAWASE)
-                    .strength(4)
-                    .tint(GuiTheme.WINDOW_COLOR)
-                    .alpha(GuiTheme.WINDOW_OPACITY)
-                    .render(graphics);
+            if (AppleStyle.isNormal()) {
+                Render2DUtils.blur(barX, barY, barWidth, barHeight)
+                        .radius(7.0F)
+                        .type(BlurType.KAWASE)
+                        .strength(4)
+                        .tint(GuiTheme.WINDOW_COLOR)
+                        .alpha(GuiTheme.WINDOW_OPACITY)
+                        .render(graphics);
+            } else {
+                AppleGlass.drawPill(graphics, barX, barY, barWidth, barHeight, 7.0F, GuiTheme.WINDOW_OPACITY, true);
+            }
         }
 
         float textX = barX + 12.0F;
