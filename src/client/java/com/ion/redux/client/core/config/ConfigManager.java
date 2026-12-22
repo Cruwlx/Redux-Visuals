@@ -317,7 +317,7 @@ public final class ConfigManager {
         JsonObject modulesJson = new JsonObject();
         for (Module module : ModuleRegister.getModules()) {
             JsonObject modObj = new JsonObject();
-            modObj.addProperty("enabled", module.isEnabled());
+            modObj.addProperty("enabled", module.isConfigEnabled());
             modObj.addProperty("keyCode", module.keyCode());
 
             JsonObject settingsObj = new JsonObject();

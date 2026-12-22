@@ -4,7 +4,6 @@ import com.ion.redux.client.render.Render3DUtils;
 import com.ion.redux.client.render.hit.HitBlurRenderer;
 import com.ion.redux.client.render.hit.HitColorRenderer;
 import com.ion.redux.client.render.killeffect.BlackHoleSuctionGhost;
-import com.ion.redux.client.render.target.TargetNeonRenderer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.SubmitNodeCollection;
@@ -55,7 +54,6 @@ public abstract class SubmitNodeCollectionMixin {
     ) {
         HitColorRenderer.onSubmitModel(model, state, poseStack, renderType, lightCoords, uvMapping);
         HitBlurRenderer.onSubmitModel(model, state, poseStack, renderType, lightCoords, uvMapping);
-        TargetNeonRenderer.onSubmitModel(model, state, poseStack, renderType, lightCoords, uvMapping);
         BlackHoleSuctionGhost.onSubmitModel(model, state, poseStack, renderType, uvMapping);
     }
 }

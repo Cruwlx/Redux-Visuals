@@ -14,6 +14,7 @@ public abstract class Module {
     private final Category category;
     private final List<Setting<?>> settings = new ArrayList<>();
     private boolean enabled;
+    private boolean blockedByServer;
     private int keyCode = InputConstants.UNKNOWN.getValue();
 
     protected Module(String name, String description, Category category) {
@@ -48,7 +49,35 @@ public abstract class Module {
     }
 
     public boolean isEnabled() {
+        return enabled && !blockedByServer;
+    }
+
+    public boolean isConfigEnabled() {
         return enabled;
+    }
+
+    public boolean isBlockedByServer() {
+        return blockedByServer;
+    }
+
+    public void setBlockedByServer(boolean blocked) {
+        if (this.blockedByServer == blocked) {
+            return;
+        }
+        this.blockedByServer = blocked;
+        if (this.enabled) {
+            if (blocked) {
+                if (ReduxClient.getEventBus() != null) {
+                    ReduxClient.getEventBus().unregister(this);
+                }
+                onDisable();
+            } else {
+                if (ReduxClient.getEventBus() != null) {
+                    ReduxClient.getEventBus().register(this);
+                }
+                onEnable();
+            }
+        }
     }
 
     public int keyCode() {
@@ -63,10 +92,16 @@ public abstract class Module {
     }
 
     public void toggle() {
+        if (blockedByServer) {
+            return;
+        }
         setEnabled(!enabled);
     }
 
     public void setEnabled(boolean enabled) {
+        if (this.blockedByServer) {
+            return;
+        }
         if (this.enabled == enabled) {
             return;
         }

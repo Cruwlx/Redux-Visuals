@@ -6,7 +6,6 @@ import com.ion.redux.client.render.blur.ChinaHatBlurRenderer;
 import com.ion.redux.client.render.blur.SharedPostTargets;
 import com.ion.redux.client.render.box.BoxNeonRenderer;
 import com.ion.redux.client.render.hit.HitBlurRenderer;
-import com.ion.redux.client.render.target.TargetNeonRenderer;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -61,7 +60,6 @@ public abstract class LevelRendererMixin {
         SharedPostTargets.beginFrame();
         HitBlurRenderer.beginFrame();
         ChinaHatBlurRenderer.beginFrame();
-        TargetNeonRenderer.beginFrame();
         BoxNeonRenderer.beginFrame();
     }
 
@@ -73,7 +71,6 @@ public abstract class LevelRendererMixin {
         RenderTarget main = targets.main != null ? targets.main.get() : null;
         if (main != null && levelRenderState.cameraRenderState != null) {
             HitBlurRenderer.render(main, levelRenderState.cameraRenderState);
-            TargetNeonRenderer.render(main, levelRenderState.cameraRenderState);
             ChinaHatBlurRenderer.render(main, levelRenderState.cameraRenderState);
             BoxNeonRenderer.render(main, levelRenderState.cameraRenderState);
         }
@@ -87,7 +84,6 @@ public abstract class LevelRendererMixin {
         RenderTarget main = targets.main != null ? targets.main.get() : null;
         if (main != null && levelRenderState.cameraRenderState != null) {
             HitBlurRenderer.render(main, levelRenderState.cameraRenderState);
-            TargetNeonRenderer.render(main, levelRenderState.cameraRenderState);
             ChinaHatBlurRenderer.render(main, levelRenderState.cameraRenderState);
             BoxNeonRenderer.render(main, levelRenderState.cameraRenderState);
         }
@@ -139,7 +135,6 @@ public abstract class LevelRendererMixin {
         PlacementFX.clearAll();
         DestroyFX.clearAll();
         HitBlurRenderer.close();
-        TargetNeonRenderer.close();
         ChinaHatBlurRenderer.close();
         BoxNeonRenderer.close();
         SharedPostTargets.close();

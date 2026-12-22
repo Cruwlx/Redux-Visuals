@@ -19,9 +19,6 @@ public abstract class LivingEntityRenderStateMixin implements HitRenderStateAcce
     private @Nullable HitBlurRenderData redux$hitBlurData;
 
     @Unique
-    private boolean redux$targetNeon;
-
-    @Unique
     private @Nullable BlackHoleSuctionData redux$blackHoleSuction;
 
     @Override
@@ -42,16 +39,6 @@ public abstract class LivingEntityRenderStateMixin implements HitRenderStateAcce
     @Override
     public void redux$setHitBlurData(@Nullable HitBlurRenderData data) {
         this.redux$hitBlurData = data;
-    }
-
-    @Override
-    public boolean redux$isTargetNeon() {
-        return redux$targetNeon;
-    }
-
-    @Override
-    public void redux$setTargetNeon(boolean active) {
-        this.redux$targetNeon = active;
     }
 
     @Override

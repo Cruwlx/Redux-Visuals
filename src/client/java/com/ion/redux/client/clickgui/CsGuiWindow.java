@@ -18,6 +18,7 @@ import com.ion.redux.client.render.head.PlayerHead;
 import com.ion.redux.client.render.text.TextAlign;
 import com.ion.redux.client.render.text.VerticalAlign;
 import com.ion.redux.client.render.text.font.Fonts;
+import com.ion.redux.client.script.ScriptManager;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -531,11 +532,15 @@ public final class CsGuiWindow {
         float bodyX = rightX + OUTER_PAD;
         float bodyW = rightW - OUTER_PAD * 2.0F;
 
+        if (activeTab == SidebarTab.SCRIPTS && ScriptManager.isBlockedByServer()) {
+            switchTab(SidebarTab.EFFECTS);
+        }
+
         String query = activeText(searchChars).trim().toLowerCase(Locale.ROOT);
         if (!query.isEmpty() && activeTab.category != null) {
             renderModulesBody(graphics, filteredModules(query), bodyX, bodyTop, clipTop, bodyW, bodyH, mouseX, mouseY, dt);
         } else if (activeTab.category != null) {
-            renderModulesBody(graphics, byCategory.getOrDefault(activeTab.category, List.of()),
+            renderModulesBody(graphics, visibleCategoryModules(activeTab.category),
                     bodyX, bodyTop, clipTop, bodyW, bodyH, mouseX, mouseY, dt);
         } else if (activeTab == SidebarTab.BINDS) {
             renderBindsBody(graphics, filteredBindModules(query), bodyX, bodyTop, clipTop, bodyW, bodyH,
@@ -569,11 +574,37 @@ public final class CsGuiWindow {
         return !suppressHover && !seedHoverState && !dragging && !resizingCorner;
     }
 
+    private boolean isTabVisible(SidebarTab tab) {
+        return !(tab == SidebarTab.SCRIPTS && ScriptManager.isBlockedByServer());
+    }
+
+    private List<ModuleComponent> visibleCategoryModules(Category category) {
+        List<ModuleComponent> list = byCategory.getOrDefault(category, List.of());
+        List<ModuleComponent> result = null;
+        for (int i = 0; i < list.size(); i++) {
+            ModuleComponent comp = list.get(i);
+            if (comp.module().isBlockedByServer()) {
+                if (result == null) {
+                    result = new ArrayList<>(list.size() - 1);
+                    for (int j = 0; j < i; j++) {
+                        result.add(list.get(j));
+                    }
+                }
+            } else if (result != null) {
+                result.add(comp);
+            }
+        }
+        return result != null ? result : list;
+    }
+
     private List<ModuleComponent> filteredModules(String query) {
         List<ModuleComponent> result = new ArrayList<>();
         for (int i = 0; i < allModuleComponents.size(); i++) {
             ModuleComponent comp = allModuleComponents.get(i);
             Module m = comp.module();
+            if (m.isBlockedByServer()) {
+                continue;
+            }
             if (m.name().toLowerCase(Locale.ROOT).contains(query)
                     || m.description().toLowerCase(Locale.ROOT).contains(query)) {
                 result.add(comp);
@@ -584,13 +615,13 @@ public final class CsGuiWindow {
 
     private List<Module> filteredBindModules(String query) {
         List<Module> all = ModuleRegister.getModules();
-        if (query.isEmpty()) {
-            return all;
-        }
-        List<Module> result = new ArrayList<>();
+        List<Module> result = new ArrayList<>(all.size());
         for (int i = 0; i < all.size(); i++) {
             Module m = all.get(i);
-            if (m.name().toLowerCase(Locale.ROOT).contains(query)) {
+            if (m.isBlockedByServer()) {
+                continue;
+            }
+            if (query.isEmpty() || m.name().toLowerCase(Locale.ROOT).contains(query)) {
                 result.add(m);
             }
         }
@@ -603,6 +634,9 @@ public final class CsGuiWindow {
         SidebarTab[] tabs = SidebarTab.values();
         for (int i = 0; i < tabs.length; i++) {
             SidebarTab tab = tabs[i];
+            if (!isTabVisible(tab)) {
+                continue;
+            }
             if (tab.section != currentSection) {
                 if (currentSection != null) {
                     cursor += SECTION_GAP;
@@ -621,6 +655,9 @@ public final class CsGuiWindow {
         SidebarTab[] tabs = SidebarTab.values();
         for (int i = 0; i < tabs.length; i++) {
             SidebarTab tab = tabs[i];
+            if (!isTabVisible(tab)) {
+                continue;
+            }
             if (tab.section != currentSection) {
                 if (currentSection != null) {
                     cursor += SECTION_GAP;
@@ -696,6 +733,9 @@ public final class CsGuiWindow {
 
                 for (int i = 0; i < tabs.length; i++) {
                     SidebarTab tab = tabs[i];
+                    if (!isTabVisible(tab)) {
+                        continue;
+                    }
                     if (tab.section != currentSection) {
                         if (currentSection != null) {
                             cursor += SECTION_GAP;
@@ -1827,6 +1867,9 @@ public final class CsGuiWindow {
                     SidebarTab[] tabs = SidebarTab.values();
                     for (int i = 0; i < tabs.length; i++) {
                         SidebarTab tab = tabs[i];
+                        if (!isTabVisible(tab)) {
+                            continue;
+                        }
                         if (tab.section != currentSection) {
                             if (currentSection != null) {
                                 cursor += SECTION_GAP;
@@ -1869,7 +1912,7 @@ public final class CsGuiWindow {
         if (mouseX >= bodyX && mouseX <= bodyX + bodyW && mouseY >= bodyTop && mouseY <= bodyTop + bodyH) {
             if (activeTab.category != null) {
                 List<ModuleComponent> list = query.isEmpty()
-                        ? byCategory.getOrDefault(activeTab.category, List.of())
+                        ? visibleCategoryModules(activeTab.category)
                         : filteredModules(query);
                 for (int i = 0; i < list.size(); i++) {
                     if (list.get(i).mouseClicked(mouseX, mouseY, button)) {
@@ -2058,7 +2101,7 @@ public final class CsGuiWindow {
 
         if (activeTab.category != null) {
             List<ModuleComponent> list = query.isEmpty()
-                    ? byCategory.getOrDefault(activeTab.category, List.of())
+                    ? visibleCategoryModules(activeTab.category)
                     : filteredModules(query);
             int cols = bodyW >= 245.0F ? 2 : 1;
             float maxScroll = Math.max(0.0F, modulesContentHeight(list, cols) - bodyH);
@@ -2126,7 +2169,7 @@ public final class CsGuiWindow {
         String query = activeText(searchChars).trim().toLowerCase(Locale.ROOT);
         if (activeTab.category != null) {
             List<ModuleComponent> list = query.isEmpty()
-                    ? byCategory.getOrDefault(activeTab.category, List.of())
+                    ? visibleCategoryModules(activeTab.category)
                     : filteredModules(query);
             for (int i = 0; i < list.size(); i++) {
                 list.get(i).mouseDragged(mouseX, mouseY);
@@ -2303,7 +2346,7 @@ public final class CsGuiWindow {
         }
         String query = activeText(searchChars).trim().toLowerCase(Locale.ROOT);
         List<ModuleComponent> list = query.isEmpty()
-                ? byCategory.getOrDefault(activeTab.category, List.of())
+                ? visibleCategoryModules(activeTab.category)
                 : filteredModules(query);
         for (int i = 0; i < list.size(); i++) {
             ModuleComponent comp = list.get(i);

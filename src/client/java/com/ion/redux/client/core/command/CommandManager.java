@@ -1,11 +1,15 @@
 package com.ion.redux.client.core.command;
 
+import com.ion.redux.client.core.liteapi.FeatureControlPayload;
+import com.ion.redux.client.core.liteapi.LiteApiClient;
 import com.mojang.brigadier.context.StringRange;
 import com.mojang.brigadier.suggestion.Suggestion;
 import com.mojang.brigadier.suggestion.Suggestions;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.network.chat.Component;
@@ -15,7 +19,12 @@ public final class CommandManager {
     public static final String PREFIX = ".";
 
     private static final String CMD_FAKEPLAYER = "fakeplayer";
+    private static final String CMD_LITEAPI = "liteapi";
+    private static final boolean DEV_ENV = FabricLoader.getInstance().isDevelopmentEnvironment();
     private static final List<String> SUBCOMMANDS = List.of("add", "delete");
+    private static final List<String> LITEAPI_SUBCOMMANDS = DEV_ENV
+            ? List.of("status", "check", "test", "clear")
+            : List.of("status", "check");
 
     private CommandManager() {
     }
@@ -26,7 +35,9 @@ public final class CommandManager {
         }
         String body = rawMessage.substring(PREFIX.length()).strip();
         if (body.isEmpty()) {
-            sendInfo("Команды: .fakeplayer add [имя] | .fakeplayer delete [имя]");
+            sendInfo(DEV_ENV
+                    ? "Команды: .fakeplayer add/delete | .liteapi status/check/test/clear"
+                    : "Команды: .fakeplayer add/delete | .liteapi status/check");
             return true;
         }
         String[] parts = body.split("\\s+");
@@ -35,8 +46,66 @@ public final class CommandManager {
             handleFakePlayer(parts);
             return true;
         }
-        sendInfo("Неизвестная команда. Доступно: .fakeplayer add/delete");
+        if (CMD_LITEAPI.equals(cmd)) {
+            handleLiteApi(parts);
+            return true;
+        }
+        sendInfo("Неизвестная команда. Доступно: .fakeplayer | .liteapi");
         return true;
+    }
+
+    private static void handleLiteApi(String[] parts) {
+        String usage = DEV_ENV
+                ? "Использование: .liteapi status | check | test <id...> | clear"
+                : "Использование: .liteapi status | check";
+        if (parts.length < 2) {
+            sendInfo(usage);
+            return;
+        }
+        String sub = parts[1].toLowerCase(Locale.ROOT);
+        switch (sub) {
+            case "status" -> {
+                List<String> blocked = LiteApiClient.blockedModuleNames();
+                String err = LiteApiClient.lastError();
+                sendInfo("LiteAPI (" + FeatureControlPayload.CHANNEL_ID + "): connected="
+                        + LiteApiClient.isConnected()
+                        + ", channel=" + LiteApiClient.isChannelDetected()
+                        + ", waiting=" + LiteApiClient.isAwaitingResponse()
+                        + ", blocked=" + (blocked.isEmpty() ? "[]" : blocked)
+                        + (err != null ? (", lastError=" + err) : ""));
+            }
+            case "check" -> {
+                if (LiteApiClient.requestManualCheck()) {
+                    sendInfo("Запрос checkFeatures отправлен на сервер.");
+                } else {
+                    String err = LiteApiClient.lastError();
+                    sendInfo("Не удалось отправить checkFeatures: " + (err != null ? err : "неизвестно"));
+                }
+            }
+            case "test" -> {
+                if (!DEV_ENV) {
+                    sendInfo(usage);
+                    return;
+                }
+                if (parts.length < 3) {
+                    sendInfo("Использование: .liteapi test <feature1> [feature2...] (например: .liteapi test fullbright targetesp scripts)");
+                    return;
+                }
+                List<String> ids = Arrays.asList(parts).subList(2, parts.length);
+                LiteApiClient.applyBlocklist(ids);
+                sendInfo("Тестовый blocklist применён. Скрыты модули: " + LiteApiClient.blockedModuleNames()
+                        + (LiteApiClient.isFeatureBlocked("scripts") ? ", scripts" : ""));
+            }
+            case "clear" -> {
+                if (!DEV_ENV) {
+                    sendInfo(usage);
+                    return;
+                }
+                LiteApiClient.clearRestrictions();
+                sendInfo("Ограничения LiteAPI сброшены (модули снова видны и восстановлены).");
+            }
+            default -> sendInfo(usage);
+        }
     }
 
     private static void handleFakePlayer(String[] parts) {
@@ -80,13 +149,16 @@ public final class CommandManager {
         int firstSpace = afterPrefix.indexOf(' ');
         if (firstSpace < 0) {
             String typed = afterPrefix.toLowerCase(Locale.ROOT);
+            StringRange range = StringRange.between(PREFIX.length(), safeCursor);
             if (CMD_FAKEPLAYER.startsWith(typed)) {
-                StringRange range = StringRange.between(PREFIX.length(), safeCursor);
                 list.add(new Suggestion(range, CMD_FAKEPLAYER));
+            }
+            if (CMD_LITEAPI.startsWith(typed)) {
+                list.add(new Suggestion(range, CMD_LITEAPI));
             }
         } else {
             String cmd = afterPrefix.substring(0, firstSpace).toLowerCase(Locale.ROOT);
-            if (!CMD_FAKEPLAYER.equals(cmd)) {
+            if (!CMD_FAKEPLAYER.equals(cmd) && !CMD_LITEAPI.equals(cmd)) {
                 return null;
             }
             int subStart = PREFIX.length() + firstSpace + 1;
@@ -95,12 +167,13 @@ public final class CommandManager {
             if (secondSpace < 0) {
                 String typedSub = rest.toLowerCase(Locale.ROOT);
                 StringRange range = StringRange.between(subStart, safeCursor);
-                for (String sub : SUBCOMMANDS) {
+                List<String> subs = CMD_LITEAPI.equals(cmd) ? LITEAPI_SUBCOMMANDS : SUBCOMMANDS;
+                for (String sub : subs) {
                     if (sub.startsWith(typedSub)) {
                         list.add(new Suggestion(range, sub));
                     }
                 }
-            } else {
+            } else if (CMD_FAKEPLAYER.equals(cmd)) {
                 String sub = rest.substring(0, secondSpace).toLowerCase(Locale.ROOT);
                 if ("delete".equals(sub) || "del".equals(sub) || "remove".equals(sub)) {
                     int nameStart = subStart + secondSpace + 1;

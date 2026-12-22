@@ -6,8 +6,4 @@ public interface HitBlurStateAccessor {
     @Nullable HitBlurRenderData redux$hitBlurData();
 
     void redux$setHitBlurData(@Nullable HitBlurRenderData data);
-
-    boolean redux$isTargetNeon();
-
-    void redux$setTargetNeon(boolean active);
 }

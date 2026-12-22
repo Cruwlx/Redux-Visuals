@@ -4,7 +4,6 @@ import com.ion.redux.client.modules.other.NoRender;
 import com.ion.redux.client.modules.visuals.HitColor;
 import com.ion.redux.client.modules.visuals.HitEffect;
 import com.ion.redux.client.modules.visuals.KillEffect;
-import com.ion.redux.client.modules.visuals.TargetESP;
 import com.ion.redux.client.render.hit.HitBlurRenderer;
 import com.ion.redux.client.render.hit.HitBlurStateAccessor;
 import com.ion.redux.client.render.hit.HitColorRenderer;
@@ -12,7 +11,6 @@ import com.ion.redux.client.render.hit.HitRenderStateAccessor;
 import com.ion.redux.client.render.killeffect.BlackHoleSuctionAccessor;
 import com.ion.redux.client.render.killeffect.BlackHoleSuctionData;
 import com.ion.redux.client.render.killeffect.BlackHoleSuctionGhost;
-import com.ion.redux.client.render.target.TargetNeonRenderer;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
@@ -58,7 +56,6 @@ public abstract class LivingEntityRendererMixin {
         }
         ((HitRenderStateAccessor) state).redux$setHitProgress(progress);
         ((HitBlurStateAccessor) state).redux$setHitBlurData(HitEffect.extractBlurData(entity, state));
-        ((HitBlurStateAccessor) state).redux$setTargetNeon(TargetESP.isNeonTargetEntity(entity));
 
         BlackHoleSuctionData suction = KillEffect.extractBlackHoleSuction(entity);
         ((BlackHoleSuctionAccessor) state).redux$setBlackHoleSuction(suction);
@@ -112,7 +109,6 @@ public abstract class LivingEntityRendererMixin {
         }
         HitColorRenderer.beginEntity(state, collector);
         HitBlurRenderer.beginEntity(state, poseStack);
-        TargetNeonRenderer.beginEntity(state, poseStack);
     }
 
     @Inject(
@@ -128,7 +124,6 @@ public abstract class LivingEntityRendererMixin {
     ) {
         HitColorRenderer.endEntity();
         HitBlurRenderer.endEntity();
-        TargetNeonRenderer.endEntity();
         if (redux$activeSuctionEntityId != -1) {
             BlackHoleSuctionGhost.endEntityCapture();
             redux$activeSuctionEntityId = -1;

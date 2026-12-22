@@ -171,14 +171,6 @@ public class TargetESP extends Module {
         return instance;
     }
 
-    public static boolean isNeonModeActive() {
-        return false;
-    }
-
-    public static boolean isNeonTargetEntity(LivingEntity entity) {
-        return false;
-    }
-
     public float currentFadeAlpha() {
         return fadeAlpha;
     }
@@ -195,22 +187,6 @@ public class TargetESP extends Module {
 
     public int resolveNeonHeadGlowArgb(int secondaryArgb) {
         return 0xFF000000 | (ColorMath.brighter(secondaryArgb, 0.22F) & 0xFFFFFF);
-    }
-
-    public float neonOpacity() {
-        return neonOpacity.floatValue();
-    }
-
-    public float neonBlur() {
-        return 0.0F;
-    }
-
-    public float neonOutlineWidth() {
-        return neonOutlineWidth.floatValue();
-    }
-
-    public float neonBloom() {
-        return neonBloom.floatValue();
     }
 
     @Override

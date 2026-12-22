@@ -118,6 +118,7 @@ public final class ScriptManager {
 
     private static final Map<String, ScriptInfo> SCRIPTS = new LinkedHashMap<>();
     private static boolean initialized;
+    private static boolean blockedByServer;
     private static PythonRuntime runtime;
     private static long startNanos = System.nanoTime();
     private static long lastRender2DNanos = System.nanoTime();
@@ -204,7 +205,34 @@ public final class ScriptManager {
         return SCRIPTS.get(id);
     }
 
+    public static boolean isBlockedByServer() {
+        return blockedByServer;
+    }
+
+    public static synchronized void onServerBlocklistChanged(boolean blocked) {
+        if (blockedByServer == blocked) {
+            return;
+        }
+        blockedByServer = blocked;
+        if (blocked) {
+            for (ScriptInfo info : SCRIPTS.values()) {
+                if (info.isLoaded()) {
+                    unloadFromRuntime(info);
+                }
+            }
+        } else if (runtime != null && runtime.isRunning()) {
+            for (ScriptInfo info : SCRIPTS.values()) {
+                if (info.isEnabled() && !info.isLoaded()) {
+                    loadIntoRuntime(info);
+                }
+            }
+        }
+    }
+
     public static synchronized int activeCount() {
+        if (blockedByServer) {
+            return 0;
+        }
         int count = 0;
         for (ScriptInfo info : SCRIPTS.values()) {
             if (info.isEnabled() && info.isLoaded()) {
@@ -375,6 +403,9 @@ public final class ScriptManager {
     }
 
     public static synchronized void setEnabled(String id, boolean enabled) {
+        if (enabled && blockedByServer) {
+            return;
+        }
         ScriptInfo info = SCRIPTS.get(id);
         if (info == null) {
             return;
@@ -460,7 +491,7 @@ public final class ScriptManager {
     }
 
     private static void loadIntoRuntime(ScriptInfo info) {
-        if (runtime == null) {
+        if (runtime == null || blockedByServer) {
             return;
         }
         if (!runtime.ensureStarted()) {

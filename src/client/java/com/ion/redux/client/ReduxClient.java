@@ -3,6 +3,7 @@ package com.ion.redux.client;
 import com.ion.redux.client.clickgui.ClickGuiScreen;
 import com.ion.redux.client.core.command.FakePlayerManager;
 import com.ion.redux.client.core.config.ConfigManager;
+import com.ion.redux.client.core.liteapi.LiteApiClient;
 import com.ion.redux.client.gui.account.AccountManager;
 import com.ion.redux.client.core.event.EventBus;
 import com.ion.redux.client.core.event.impl.EventAttack;
@@ -45,6 +46,7 @@ public class ReduxClient implements ClientModInitializer {
 		ConfigManager.init();
 		ScriptManager.init();
 		AccountManager.init();
+		LiteApiClient.init();
 
 		clickGuiScreen = new ClickGuiScreen();
 		clickGuiKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
@@ -57,6 +59,7 @@ public class ReduxClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			ConfigManager.tick();
 			FakePlayerManager.tick();
+			LiteApiClient.tick();
 			Sprint.tick(client);
 			ScriptManager.onTick();
 			while (clickGuiKey.consumeClick()) {
