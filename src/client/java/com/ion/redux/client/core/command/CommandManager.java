@@ -70,6 +70,7 @@ public final class CommandManager {
                 sendInfo("LiteAPI (" + FeatureControlPayload.CHANNEL_ID + "): connected="
                         + LiteApiClient.isConnected()
                         + ", channel=" + LiteApiClient.isChannelDetected()
+                        + ", sent=" + LiteApiClient.isRequestSent()
                         + ", waiting=" + LiteApiClient.isAwaitingResponse()
                         + ", blocked=" + (blocked.isEmpty() ? "[]" : blocked)
                         + (err != null ? (", lastError=" + err) : ""));

@@ -19,6 +19,8 @@ import java.util.UUID;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ServerData;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,6 +31,7 @@ public final class LiteApiClient {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("Redux-LiteAPI");
     private static final long MIN_REQUEST_INTERVAL_NANOS = 10_500_000_000L;
+    private static final long RESPONSE_TIMEOUT_NANOS = 10_500_000_000L;
     private static final long JOIN_PROBE_WINDOW_NANOS = 15_000_000_000L;
     private static final long RETRY_PROBE_INTERVAL_NANOS = 1_000_000_000L;
 
@@ -37,6 +40,7 @@ public final class LiteApiClient {
     private static boolean needsInitialCheck;
     private static boolean awaitingResponse;
     private static boolean channelDetected;
+    private static boolean requestSent;
     private static long joinNanos;
     private static long nextProbeNanos;
     private static long lastRequestNanos;
@@ -68,6 +72,7 @@ public final class LiteApiClient {
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
             connected = true;
             channelDetected = false;
+            requestSent = false;
             needsInitialCheck = true;
             awaitingResponse = false;
             pendingRequestId = null;
@@ -82,6 +87,7 @@ public final class LiteApiClient {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             connected = false;
             channelDetected = false;
+            requestSent = false;
             needsInitialCheck = false;
             awaitingResponse = false;
             pendingRequestId = null;
@@ -91,11 +97,36 @@ public final class LiteApiClient {
     }
 
     public static void tick() {
-        if (!initialized || !connected || !needsInitialCheck || awaitingResponse) {
+        if (!initialized || !connected) {
             return;
         }
         long now = System.nanoTime();
-        if (now - joinNanos > JOIN_PROBE_WINDOW_NANOS) {
+        if (awaitingResponse && now - lastRequestNanos >= RESPONSE_TIMEOUT_NANOS) {
+            UUID expiredId = pendingRequestId;
+            awaitingResponse = false;
+            pendingRequestId = null;
+            LOGGER.info("[LiteAPI] Response timeout for request id={}", expiredId);
+        }
+
+        boolean canSendNow = false;
+        try {
+            canSendNow = ClientPlayNetworking.canSend(FeatureControlPayload.TYPE);
+        } catch (IllegalStateException ignored) {
+        }
+        if (canSendNow && !channelDetected) {
+            channelDetected = true;
+            if (!awaitingResponse && (lastRequestNanos == 0L || now - lastRequestNanos >= MIN_REQUEST_INTERVAL_NANOS)) {
+                LOGGER.info("[LiteAPI] Channel {} announced by server, sending checkFeatures", FeatureControlPayload.CHANNEL_ID);
+                trySendCheckFeatures(false);
+                return;
+            }
+            needsInitialCheck = true;
+        }
+
+        if (!needsInitialCheck || awaitingResponse) {
+            return;
+        }
+        if (!channelDetected && now - joinNanos > JOIN_PROBE_WINDOW_NANOS) {
             needsInitialCheck = false;
             return;
         }
@@ -114,13 +145,15 @@ public final class LiteApiClient {
             lastError = "Не подключён к серверу";
             return false;
         }
-        if (!ClientPlayNetworking.canSend(FeatureControlPayload.TYPE)) {
+        boolean canSend = ClientPlayNetworking.canSend(FeatureControlPayload.TYPE);
+        channelDetected = canSend;
+        boolean holyWorld = isHolyWorldServer();
+        if (!canSend && !holyWorld) {
             if (manual) {
                 lastError = "Сервер не поддерживает канал " + FeatureControlPayload.CHANNEL_ID;
             }
             return false;
         }
-        channelDetected = true;
 
         long now = System.nanoTime();
         if (lastRequestNanos != 0L && now - lastRequestNanos < MIN_REQUEST_INTERVAL_NANOS) {
@@ -149,13 +182,24 @@ public final class LiteApiClient {
         pendingRequestId = requestId;
         awaitingResponse = true;
         needsInitialCheck = false;
+        requestSent = true;
         lastRequestNanos = now;
         lastError = null;
 
         String json = root.toString();
-        ClientPlayNetworking.send(new FeatureControlPayload(json));
-        LOGGER.info("[LiteAPI] Sent checkFeatures (id={}, features={})", requestId, features.size());
-        return true;
+        try {
+            ClientPlayNetworking.send(new FeatureControlPayload(json));
+            LOGGER.info("[LiteAPI] Sent checkFeatures (id={}, features={}, canSend={}, server={})",
+                    requestId, features.size(), canSend, currentServerAddress());
+            return true;
+        } catch (RuntimeException e) {
+            awaitingResponse = false;
+            pendingRequestId = null;
+            requestSent = false;
+            lastError = "Ошибка отправки: " + e.getMessage();
+            LOGGER.warn("[LiteAPI] Failed to send checkFeatures: {}", e.getMessage());
+            return false;
+        }
     }
 
     static void handleIncomingJson(String rawJson) {
@@ -305,11 +349,36 @@ public final class LiteApiClient {
     }
 
     public static boolean isChannelDetected() {
-        return channelDetected;
+        if (!connected) {
+            return false;
+        }
+        try {
+            return channelDetected || ClientPlayNetworking.canSend(FeatureControlPayload.TYPE);
+        } catch (IllegalStateException e) {
+            return channelDetected;
+        }
+    }
+
+    public static boolean isRequestSent() {
+        return requestSent;
     }
 
     public static boolean isAwaitingResponse() {
         return awaitingResponse;
+    }
+
+    public static String currentServerAddress() {
+        Minecraft mc = Minecraft.getInstance();
+        ServerData data = mc != null ? mc.getCurrentServer() : null;
+        return data != null && data.ip != null ? data.ip : "";
+    }
+
+    private static boolean isHolyWorldServer() {
+        String ip = currentServerAddress().toLowerCase(Locale.ROOT);
+        int colon = ip.indexOf(':');
+        String host = colon >= 0 ? ip.substring(0, colon) : ip;
+        return host.equals("holyworld.ru") || host.endsWith(".holyworld.ru")
+                || host.equals("holyworld.me") || host.endsWith(".holyworld.me");
     }
 
     public static @Nullable String lastError() {
