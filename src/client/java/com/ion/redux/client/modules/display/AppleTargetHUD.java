@@ -19,7 +19,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 public class AppleTargetHUD extends Module implements HudPreviewable {
@@ -33,6 +37,7 @@ public class AppleTargetHUD extends Module implements HudPreviewable {
     private static final Color COLOR_ABSORB = Color.rgb(222, 184, 92);
 
     private static final long TARGET_TIMEOUT_NANOS = 4_000_000_000L;
+    private static final float MAX_TARGET_DISTANCE = 16.0F;
     private static volatile @Nullable AppleTargetHUD instance;
 
     private final ModeSetting styleSetting = addSetting(new ModeSetting(
@@ -78,10 +83,28 @@ public class AppleTargetHUD extends Module implements HudPreviewable {
 
     @EventTarget
     public void onAttack(EventAttack event) {
-        if (event.target() instanceof LivingEntity living && living.isAlive()) {
+        Minecraft mc = Minecraft.getInstance();
+        if (event.target() instanceof LivingEntity living && living.isAlive()
+                && !living.isInvisible() && hasLineOfSight(mc, living)) {
             lastTarget = living;
             lastHitNanos = System.nanoTime();
         }
+    }
+
+    private static boolean hasLineOfSight(Minecraft mc, LivingEntity target) {
+        if (mc.player == null || mc.level == null) {
+            return false;
+        }
+        Vec3 from = mc.player.getEyePosition();
+        Vec3 to = target.position().add(0.0, target.getBbHeight() * 0.5, 0.0);
+        BlockHitResult hit = mc.level.clip(new ClipContext(
+                from,
+                to,
+                ClipContext.Block.OUTLINE,
+                ClipContext.Fluid.NONE,
+                mc.player
+        ));
+        return hit.getType() == HitResult.Type.MISS;
     }
 
     @EventTarget
@@ -96,15 +119,17 @@ public class AppleTargetHUD extends Module implements HudPreviewable {
         LivingEntity candidate = null;
         if (lastTarget != null) {
             boolean expired = System.nanoTime() - lastHitNanos > TARGET_TIMEOUT_NANOS;
-            boolean tooFar = lastTarget.distanceTo(mc.player) > 32.0F;
-            if (!expired && !tooFar && lastTarget.isAlive() && !lastTarget.isRemoved()) {
+            boolean tooFar = lastTarget.distanceTo(mc.player) > MAX_TARGET_DISTANCE;
+            boolean hidden = lastTarget.isInvisible() || !hasLineOfSight(mc, lastTarget);
+            if (!expired && !tooFar && !hidden && lastTarget.isAlive() && !lastTarget.isRemoved()) {
                 candidate = lastTarget;
             } else {
                 lastTarget = null;
             }
         }
         if (candidate == null && onLook.get() && mc.hitResult instanceof EntityHitResult ehr) {
-            if (ehr.getEntity() instanceof LivingEntity living && living != mc.player && living.isAlive()) {
+            if (ehr.getEntity() instanceof LivingEntity living && living != mc.player
+                    && living.isAlive() && !living.isInvisible()) {
                 candidate = living;
             }
         }
@@ -122,6 +147,13 @@ public class AppleTargetHUD extends Module implements HudPreviewable {
             }
             openProgress = AppleGlass.lerp(openProgress, 1.0F, 11.0F, dt);
         } else {
+            if (displayTarget != null && displayTarget != mc.player
+                    && (displayTarget.isInvisible() || !displayTarget.isAlive()
+                    || displayTarget.isRemoved() || !hasLineOfSight(mc, displayTarget))) {
+                openProgress = 0.0F;
+                displayTarget = null;
+                return;
+            }
             openProgress = AppleGlass.lerp(openProgress, 0.0F, 11.0F, dt);
             if (openProgress < 0.01F) {
                 openProgress = 0.0F;

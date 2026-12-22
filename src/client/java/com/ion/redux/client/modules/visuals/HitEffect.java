@@ -130,6 +130,9 @@ public class HitEffect extends Module {
     }
 
     private boolean matchesTarget(Entity target) {
+        if (target.isInvisible()) {
+            return false;
+        }
         if (targets.is(TARGET_PLAYERS)) {
             return target instanceof Player;
         }

@@ -13,7 +13,6 @@ public class Sprint extends Module {
     private static boolean forcedSprintKey;
 
     private final BooleanSetting inWater = addSetting(new BooleanSetting("В воде", true));
-    private final BooleanSetting whileSneaking = addSetting(new BooleanSetting("В приседе", false));
 
     public Sprint() {
         super("Sprint", "Автоматический спринт (как ванильный Toggle Sprint)", Category.OTHER);
@@ -50,8 +49,7 @@ public class Sprint extends Module {
 
         boolean movingForward = mc.options.keyUp.isDown() && !mc.options.keyDown.isDown();
         boolean waterOk = mod.inWater.isEnabled() || !player.isInWater();
-        boolean sneakOk = mod.whileSneaking.isEnabled() || !player.isShiftKeyDown();
-        boolean canSprint = movingForward && waterOk && sneakOk && !player.isUsingItem();
+        boolean canSprint = movingForward && waterOk && !player.isShiftKeyDown() && !player.isUsingItem();
 
         if (canSprint) {
             mc.options.keySprint.setDown(true);

@@ -30,7 +30,6 @@ import org.jspecify.annotations.Nullable;
 public class TargetESP extends Module {
     private static final String MODE_GHOSTS = "Призраки";
     private static final String MODE_MARKER = "Маркер";
-    private static final String MODE_NEON = "Неон";
     private static final String MODE_SCANNER = "Сканнер";
     private static final String TARGET_PLAYERS = "Игроки";
     private static final String TARGET_ALL = "Все";
@@ -45,7 +44,6 @@ public class TargetESP extends Module {
     private static final String ORBIZ_TEXTURE_PATH = "/assets/redux/textures/World_render/Particles/orbiznew.png";
 
     private static final double MAX_AIM_DISTANCE = 24.0;
-    private static final double AIM_HITBOX_EXPAND = 0.22;
     private static final double TRAIL_TIME_STEP = 0.025;
     private static final double HISTORY_RETENTION = 1.0;
     private static final double MAX_TELEPORT_JUMP_SQR = 16.0;
@@ -91,7 +89,7 @@ public class TargetESP extends Module {
     private final ModeSetting mode = addSetting(new ModeSetting(
             "Режим",
             MODE_GHOSTS,
-            List.of(MODE_GHOSTS, MODE_MARKER, MODE_NEON, MODE_SCANNER)
+            List.of(MODE_GHOSTS, MODE_MARKER, MODE_SCANNER)
     ));
     private final ModeSetting markerTexture = addSetting(new ModeSetting(
             "Текстура",
@@ -123,19 +121,15 @@ public class TargetESP extends Module {
     );
     private final SliderSetting neonOpacity = addSetting(
             new SliderSetting("Прозрачность", 0.70F, 0.00F, 1.00F, 0.05F)
-                    .visible(() -> mode.is(MODE_NEON) || mode.is(MODE_SCANNER))
-    );
-    private final SliderSetting neonBlur = addSetting(
-            new SliderSetting("Сила блюра", 1.00F, 0.00F, 2.00F, 0.05F)
-                    .visible(() -> mode.is(MODE_NEON))
+                    .visible(() -> mode.is(MODE_SCANNER))
     );
     private final SliderSetting neonOutlineWidth = addSetting(
             new SliderSetting("Толщина обводки", 1.80F, 0.75F, 4.00F, 0.25F)
-                    .visible(() -> mode.is(MODE_NEON) || mode.is(MODE_SCANNER))
+                    .visible(() -> mode.is(MODE_SCANNER))
     );
     private final SliderSetting neonBloom = addSetting(
             new SliderSetting("Bloom", 1.00F, 0.00F, 2.00F, 0.05F)
-                    .visible(() -> mode.is(MODE_NEON) || mode.is(MODE_SCANNER))
+                    .visible(() -> mode.is(MODE_SCANNER))
     );
 
     private final Deque<PosSample> posHistory = new ArrayDeque<>();
@@ -178,14 +172,11 @@ public class TargetESP extends Module {
     }
 
     public static boolean isNeonModeActive() {
-        TargetESP mod = instance;
-        return mod != null && mod.isEnabled() && mod.mode.is(MODE_NEON);
+        return false;
     }
 
     public static boolean isNeonTargetEntity(LivingEntity entity) {
-        TargetESP mod = instance;
-        return mod != null && mod.isEnabled() && mod.mode.is(MODE_NEON)
-                && mod.activeTarget == entity && mod.fadeAlpha > 0.005F;
+        return false;
     }
 
     public float currentFadeAlpha() {
@@ -211,7 +202,7 @@ public class TargetESP extends Module {
     }
 
     public float neonBlur() {
-        return neonBlur.floatValue();
+        return 0.0F;
     }
 
     public float neonOutlineWidth() {
@@ -264,7 +255,8 @@ public class TargetESP extends Module {
             }
             fadeAlpha = Math.min(1.0F, fadeAlpha + dt * 10.0F);
         } else if (activeTarget != null) {
-            if (!activeTarget.isAlive() || activeTarget.isRemoved()) {
+            if (!activeTarget.isAlive() || activeTarget.isRemoved() || activeTarget.isInvisible()
+                    || !isLineOfSightClear(mc, activeTarget, partialTicks)) {
                 activeTarget = null;
                 fadeAlpha = 0.0F;
                 posHistory.clear();
@@ -842,7 +834,7 @@ public class TargetESP extends Module {
             if (!isValidTarget(candidate, player)) {
                 continue;
             }
-            AABB box = candidate.getBoundingBox().inflate(AIM_HITBOX_EXPAND);
+            AABB box = candidate.getBoundingBox();
             if (box.contains(eyePos)) {
                 return (LivingEntity) candidate;
             }
@@ -858,11 +850,27 @@ public class TargetESP extends Module {
         return best;
     }
 
+    private boolean isLineOfSightClear(Minecraft mc, LivingEntity target, float partialTicks) {
+        if (mc.player == null || mc.level == null) {
+            return false;
+        }
+        Vec3 from = mc.player.getEyePosition(partialTicks);
+        Vec3 to = target.getPosition(partialTicks).add(0.0, target.getBbHeight() * 0.5, 0.0);
+        BlockHitResult hit = mc.level.clip(new ClipContext(
+                from,
+                to,
+                ClipContext.Block.OUTLINE,
+                ClipContext.Fluid.NONE,
+                mc.player
+        ));
+        return hit.getType() == HitResult.Type.MISS;
+    }
+
     private boolean isValidTarget(@Nullable Entity entity, Player localPlayer) {
         if (entity == null || entity == localPlayer || !(entity instanceof LivingEntity living)) {
             return false;
         }
-        if (!living.isAlive() || living.isRemoved() || living.isSpectator()) {
+        if (!living.isAlive() || living.isRemoved() || living.isSpectator() || living.isInvisible()) {
             return false;
         }
         if (targets.is(TARGET_PLAYERS) && !(entity instanceof Player)) {
