@@ -7,6 +7,7 @@ import com.ion.redux.client.modules.display.AppleCalendar;
 import com.ion.redux.client.modules.display.AppleDynamicIsland;
 import com.ion.redux.client.modules.display.AppleHotbar;
 import com.ion.redux.client.modules.display.AppleKeystrokes;
+import com.ion.redux.client.modules.display.ApplePotions;
 import com.ion.redux.client.modules.display.AppleScoreboard;
 import com.ion.redux.client.modules.display.AppleStyle;
 import com.ion.redux.client.modules.display.AppleTargetHUD;
@@ -97,6 +98,7 @@ public final class ModuleRegister {
         register(new AppleHotbar());
         register(new AppleTotemCounter());
         register(new AppleArmorDurability());
+        register(new ApplePotions());
         register(new AppleKeystrokes());
         register(new CrossHair());
 

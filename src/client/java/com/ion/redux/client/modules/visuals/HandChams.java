@@ -18,6 +18,10 @@ public class HandChams extends Module {
     private static final String TARGET_ALL = "Всё";
     private static final String TARGET_HAND = "Только рука";
     private static final String TARGET_ITEM = "Только предмет";
+    private static final String OUTLINE_NORMAL = "Обычная";
+    private static final String OUTLINE_NEON = "Неон";
+    private static final String BLEND_ADDITIVE = "Аддитивный";
+    private static final String BLEND_NORMAL = "Обычный";
 
     private static volatile @Nullable HandChams instance;
 
@@ -31,12 +35,24 @@ public class HandChams extends Module {
             "Градиент",
             List.of("Градиент", "Моно", "Радуга")
     ));
+    private final ModeSetting blendMode = addSetting(new ModeSetting(
+            "Наложение",
+            BLEND_ADDITIVE,
+            List.of(BLEND_ADDITIVE, BLEND_NORMAL)
+    ));
+    private final BooleanSetting fill = addSetting(new BooleanSetting("Заливка", true));
+    private final SliderSetting fillStrength = addSetting(
+            new SliderSetting("Сила заливки", 0.44F, 0.00F, 1.00F, 0.01F)
+                    .visible(fill::isEnabled)
+    );
     private final ColorSetting color = addSetting(new ColorSetting("Цвет", Color.rgb(127, 147, 255)));
-    private final SliderSetting opacity = addSetting(new SliderSetting("Прозрачность", 0.65F, 0.00F, 1.00F, 0.05F));
-    private final SliderSetting detail = addSetting(new SliderSetting("Детализация", 0.22F, 0.00F, 1.00F, 0.05F));
-    private final SliderSetting blurStrength = addSetting(new SliderSetting("Сила блюра", 1.00F, 0.00F, 2.00F, 0.05F));
-    private static final String OUTLINE_NORMAL = "Обычная";
-    private static final String OUTLINE_NEON = "Неон";
+    private final ColorSetting secondColor = addSetting(
+            new ColorSetting("Второй цвет", Color.rgb(220, 232, 255))
+                    .visible(() -> style.is("Градиент"))
+    );
+    private final SliderSetting opacity = addSetting(new SliderSetting("Прозрачность", 0.65F, 0.00F, 1.00F, 0.01F));
+    private final SliderSetting detail = addSetting(new SliderSetting("Детализация", 0.22F, 0.00F, 1.00F, 0.01F));
+    private final SliderSetting blurStrength = addSetting(new SliderSetting("Сила блюра", 1.00F, 0.00F, 2.00F, 0.02F));
 
     private final BooleanSetting outline = addSetting(new BooleanSetting("Обводка", true));
     private final ModeSetting outlineType = addSetting(
@@ -44,14 +60,29 @@ public class HandChams extends Module {
                     .visible(outline::isEnabled)
     );
     private final SliderSetting outlineWidth = addSetting(
-            new SliderSetting("Толщина обводки", 1.80F, 0.75F, 4.00F, 0.25F)
+            new SliderSetting("Толщина обводки", 1.80F, 0.50F, 5.00F, 0.05F)
                     .visible(outline::isEnabled)
     );
-    private final SliderSetting bloomStrength = addSetting(new SliderSetting("Bloom", 1.00F, 0.00F, 2.00F, 0.05F));
+    private final SliderSetting outlineBrightness = addSetting(
+            new SliderSetting("Яркость обводки", 1.00F, 0.00F, 2.00F, 0.02F)
+                    .visible(outline::isEnabled)
+    );
+    private final BooleanSetting customOutlineColor = addSetting(
+            new BooleanSetting("Свой цвет обводки", false)
+                    .visible(outline::isEnabled)
+    );
+    private final ColorSetting outlineColor = addSetting(
+            new ColorSetting("Цвет обводки", Color.WHITE)
+                    .visible(() -> outline.isEnabled() && customOutlineColor.isEnabled())
+    );
+    private final SliderSetting bloomStrength = addSetting(new SliderSetting("Bloom", 1.00F, 0.00F, 2.00F, 0.02F));
+    private final SliderSetting animSpeed = addSetting(new SliderSetting("Скорость анимации", 1.00F, 0.00F, 3.00F, 0.05F));
 
     public HandChams() {
         super("HandChams", "Прозрачная рука и предмет с блюром, обводкой и шейдерным bloom", Category.EFFECTS);
         instance = this;
+        secondColor.setUseThemeColor(true);
+        outlineColor.setThemeModeAllowed(false);
     }
 
     public static @Nullable HandChams getInstance() {
@@ -78,7 +109,8 @@ public class HandChams extends Module {
 
     public float resolveMasterAlpha() {
         int rawArgb = color.get().argb();
-        return Math.clamp(((rawArgb >>> 24) / 255.0F) * opacity.floatValue(), 0.0F, 1.0F);
+        float colorAlpha = fill.isEnabled() ? ((rawArgb >>> 24) / 255.0F) : 1.0F;
+        return Math.clamp(colorAlpha * opacity.floatValue(), 0.0F, 1.0F);
     }
 
     public int resolvePrimaryArgb() {
@@ -87,15 +119,46 @@ public class HandChams extends Module {
 
     public int resolveSecondaryArgb(int primaryArgb) {
         if (style.is("Градиент")) {
-            return GuiTheme.isTwoColorMode()
-                    ? (0xFF000000 | (GuiTheme.resolveSecondaryArgb(color, 1.0F) & 0xFFFFFF))
-                    : (0xFF000000 | (ColorMath.brighter(primaryArgb, 0.28F) & 0xFFFFFF));
+            if (secondColor.isUseThemeColor()) {
+                return GuiTheme.isTwoColorMode()
+                        ? (0xFF000000 | (GuiTheme.resolveSecondaryArgb(color, 1.0F) & 0xFFFFFF))
+                        : (0xFF000000 | (ColorMath.brighter(primaryArgb, 0.28F) & 0xFFFFFF));
+            }
+            return 0xFF000000 | (secondColor.rawGet().argb() & 0xFFFFFF);
         }
         return primaryArgb;
     }
 
     public int resolveHeadGlowArgb(int secondaryArgb) {
         return 0xFF000000 | (ColorMath.brighter(secondaryArgb, 0.22F) & 0xFFFFFF);
+    }
+
+    public boolean isFillEnabled() {
+        return fill.isEnabled();
+    }
+
+    public float fillStrength() {
+        return fill.isEnabled() ? fillStrength.floatValue() : 0.0F;
+    }
+
+    public boolean isNormalBlend() {
+        return blendMode.is(BLEND_NORMAL);
+    }
+
+    public boolean hasCustomOutlineColor() {
+        return outline.isEnabled() && customOutlineColor.isEnabled();
+    }
+
+    public int resolveOutlineArgb() {
+        return 0xFF000000 | (outlineColor.get().argb() & 0xFFFFFF);
+    }
+
+    public float outlineBrightness() {
+        return outline.isEnabled() ? outlineBrightness.floatValue() : 0.0F;
+    }
+
+    public float animSpeed() {
+        return animSpeed.floatValue();
     }
 
     public float styleModeFloat() {

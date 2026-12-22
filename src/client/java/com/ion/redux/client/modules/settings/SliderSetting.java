@@ -1,7 +1,5 @@
 package com.ion.redux.client.modules.settings;
 
-import java.util.Locale;
-
 public final class SliderSetting extends Setting<Float> {
     private final float min;
     private final float max;
@@ -61,13 +59,7 @@ public final class SliderSetting extends Setting<Float> {
     }
 
     public String formattedValue() {
-        float val = get();
-        if (step >= 1.0F) {
-            return Math.round(val) + suffix;
-        }
-        if (step >= 0.1F) {
-            return String.format(Locale.ROOT, "%.1f", val) + suffix;
-        }
-        return String.format(Locale.ROOT, "%.2f", val) + suffix;
+        int percent = Math.round(1.0F + normalized() * 99.0F);
+        return Math.clamp(percent, 1, 100) + "%";
     }
 }

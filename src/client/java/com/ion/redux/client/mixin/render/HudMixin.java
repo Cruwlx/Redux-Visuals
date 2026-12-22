@@ -2,6 +2,7 @@ package com.ion.redux.client.mixin.render;
 
 import com.ion.redux.client.modules.display.AppleBossbar;
 import com.ion.redux.client.modules.display.AppleHotbar;
+import com.ion.redux.client.modules.display.ApplePotions;
 import com.ion.redux.client.modules.display.AppleScoreboard;
 import com.ion.redux.client.modules.display.CrossHair;
 import com.ion.redux.client.modules.other.NoRender;
@@ -78,6 +79,17 @@ public abstract class HudMixin {
     )
     private void redux$cancelCrosshair(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, CallbackInfo ci) {
         if (CrossHair.shouldHideVanilla()) {
+            ci.cancel();
+        }
+    }
+
+    @Inject(
+            method = "extractEffects(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
+            at = @At("HEAD"),
+            cancellable = true
+    )
+    private void redux$cancelEffects(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, CallbackInfo ci) {
+        if (ApplePotions.shouldHideVanilla()) {
             ci.cancel();
         }
     }

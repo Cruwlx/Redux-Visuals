@@ -24,12 +24,18 @@ public final class Account {
     private final UUID uuid;
     private final Type type;
     private long lastUsed;
+    private boolean pinned;
 
     public Account(String username, UUID uuid, Type type, long lastUsed) {
+        this(username, uuid, type, lastUsed, false);
+    }
+
+    public Account(String username, UUID uuid, Type type, long lastUsed, boolean pinned) {
         this.username = username;
         this.uuid = uuid;
         this.type = type;
         this.lastUsed = lastUsed;
+        this.pinned = pinned;
     }
 
     public static Account offline(String username) {
@@ -58,6 +64,14 @@ public final class Account {
 
     public void touch() {
         this.lastUsed = System.currentTimeMillis();
+    }
+
+    public boolean pinned() {
+        return pinned;
+    }
+
+    public void setPinned(boolean pinned) {
+        this.pinned = pinned;
     }
 
     public GameProfile toGameProfile() {

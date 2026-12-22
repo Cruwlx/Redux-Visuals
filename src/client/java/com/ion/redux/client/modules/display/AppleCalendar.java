@@ -27,15 +27,28 @@ public class AppleCalendar extends Module implements HudPreviewable {
     private static final String[] WEEKDAYS_SHORT = {"Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"};
     private static final DateTimeFormatter CLOCK_FMT = DateTimeFormatter.ofPattern("HH:mm:ss");
 
+    private static volatile AppleCalendar instance;
+
     private final SliderSetting scaleSetting = addSetting(new SliderSetting("Размер", 1.0F, 0.7F, 1.5F, 0.05F));
     private final BooleanSetting showClock = addSetting(new BooleanSetting("Показывать время", true));
     private final BooleanSetting showWeekdays = addSetting(new BooleanSetting("Дни недели", true));
     private final BooleanSetting showAdjacentDays = addSetting(new BooleanSetting("Соседние месяцы", true));
     private final BooleanSetting showIcons = addSetting(new BooleanSetting("Иконки", true));
 
+    private float bottomEdgeY = 8.0F;
+
     public AppleCalendar() {
         super("Calendar", "Виджет календаря в стиле Apple Liquid Glass", Category.DISPLAY);
+        instance = this;
         setEnabled(true);
+    }
+
+    public static float getBottomEdgeY() {
+        AppleCalendar mod = instance;
+        if (mod == null || !mod.isEnabled()) {
+            return AppleWatermark.getBottomEdgeY();
+        }
+        return mod.bottomEdgeY;
     }
 
     @EventTarget
@@ -77,6 +90,7 @@ public class AppleCalendar extends Module implements HudPreviewable {
             } finally {
                 graphics.pose().popMatrix();
             }
+            bottomEdgeY = pos[1] + scaledH;
         } finally {
             HudDragManager.end(graphics);
         }

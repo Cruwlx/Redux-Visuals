@@ -116,9 +116,14 @@ void main() {
         outlineAmt = innerGrad * outerAA;
     }
 
+    float fillStrength = TextureMat[3].x;
+    float outlineBright = TextureMat[3].y;
+    bool isHandChams = TextureMat[3].z > 0.5;
+    float fadeMult = clamp(TextureMat[3].w, 0.0, 1.0);
+
     vec3 gradColor;
     vec3 outlineColorBase;
-    if (styleMode > 1.5) {
+    if (abs(styleMode - 2.0) < 0.25) {
         float hue = fract(uv.x * 0.85 + uv.y * 0.65 - timeSec * 0.24);
         gradColor = hsv2rgb(vec3(hue, 0.80, 1.0));
         outlineColorBase = hsv2rgb(vec3(fract(hue + 0.10), 0.72, 1.0));
@@ -141,16 +146,29 @@ void main() {
 
     float dither = (hash12(gl_FragCoord.xy) - 0.5) * 0.004 * smoothstep(0.0, 0.05, outerBloom);
 
-    float detailMask = bodyCov * min(1.0, aaSil + (outlineMode > 1.5 ? 0.0 : 0.0));
-    vec3 insideGlow = gradColor * (bodyCov * (0.26 + 0.18 * masterAlpha)) + src.rgb * (detailMask * detailMix * 0.72);
-    vec3 outlineGlow = mix(outlineColorBase, vec3(1.0), outlineWhiteMix) * (outlineAmt * (0.85 + 0.28 * masterAlpha));
-    vec3 bloomGlow = gradColor * max(0.0, outerBloom * bloomStrength * (0.72 + 0.28 * masterAlpha) + dither);
+    vec3 insideGlow;
+    vec3 outlineGlow;
+    vec3 bloomGlow;
+    float outAlpha = 1.0;
+    if (isHandChams) {
+        float fillCov = bodyCov * fillStrength * masterAlpha;
+        float outCov = outlineAmt * outlineBright * masterAlpha;
+        float blmCov = max(0.0, outerBloom * bloomStrength * masterAlpha + dither * masterAlpha);
+        insideGlow = gradColor * fillCov;
+        outlineGlow = mix(outlineColorBase, vec3(1.0), outlineWhiteMix) * outCov;
+        bloomGlow = gradColor * blmCov;
+        outAlpha = clamp(max(fillCov, max(outCov, blmCov)), 0.0, 1.0) * fadeMult;
+    } else {
+        float detailMask = bodyCov * min(1.0, aaSil);
+        insideGlow = gradColor * (bodyCov * (0.26 + 0.18 * masterAlpha)) + src.rgb * (detailMask * detailMix * 0.72);
+        outlineGlow = mix(outlineColorBase, vec3(1.0), outlineWhiteMix) * (outlineAmt * (0.85 + 0.28 * masterAlpha));
+        bloomGlow = gradColor * max(0.0, outerBloom * bloomStrength * (0.72 + 0.28 * masterAlpha) + dither);
+    }
 
-    float fadeMult = clamp(TextureMat[3].w, 0.0, 1.0);
     vec3 totalRgb = (insideGlow + outlineGlow + bloomGlow) * fadeMult;
-    if (dot(totalRgb, vec3(0.3333)) <= 0.001) {
+    if (dot(totalRgb, vec3(0.3333)) <= 0.001 && (!isHandChams || outAlpha <= 0.002)) {
         discard;
     }
 
-    fragColor = vec4(totalRgb, 1.0);
+    fragColor = vec4(totalRgb, outAlpha);
 }

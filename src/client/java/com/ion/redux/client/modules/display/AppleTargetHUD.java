@@ -6,12 +6,14 @@ import com.ion.redux.client.core.event.impl.EventDisplay;
 import com.ion.redux.client.modules.Category;
 import com.ion.redux.client.modules.Module;
 import com.ion.redux.client.modules.settings.BooleanSetting;
+import com.ion.redux.client.modules.settings.ModeSetting;
 import com.ion.redux.client.modules.settings.SliderSetting;
 import com.ion.redux.client.render.DisplayUtil;
 import com.ion.redux.client.render.Render2DUtils;
 import com.ion.redux.client.render.color.Color;
 import com.ion.redux.client.render.head.PlayerHead;
 import com.ion.redux.client.render.text.font.Fonts;
+import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -21,9 +23,23 @@ import net.minecraft.world.phys.EntityHitResult;
 import org.jspecify.annotations.Nullable;
 
 public class AppleTargetHUD extends Module implements HudPreviewable {
+    public static final String STYLE_CLASSIC = "Классик";
+    public static final String STYLE_RING = "Кольцо";
+    public static final String STYLE_COMPACT = "Компакт";
+
+    // Toned semantic colors (unslop dark ramp)
+    private static final Color COLOR_WIN = Color.rgb(76, 195, 138);
+    private static final Color COLOR_LOSE = Color.rgb(229, 72, 77);
+    private static final Color COLOR_ABSORB = Color.rgb(222, 184, 92);
+
     private static final long TARGET_TIMEOUT_NANOS = 4_000_000_000L;
     private static volatile @Nullable AppleTargetHUD instance;
 
+    private final ModeSetting styleSetting = addSetting(new ModeSetting(
+            "Стиль",
+            STYLE_CLASSIC,
+            List.of(STYLE_CLASSIC, STYLE_RING, STYLE_COMPACT)
+    ));
     private final SliderSetting scaleSetting = addSetting(new SliderSetting("Размер", 1.0F, 0.7F, 1.5F, 0.05F));
     private final BooleanSetting onLook = addSetting(new BooleanSetting("При наведении", true));
     private final BooleanSetting showAvatar = addSetting(new BooleanSetting("Аватар", true));
@@ -38,6 +54,13 @@ public class AppleTargetHUD extends Module implements HudPreviewable {
     private float openProgress;
     private float smoothHp;
     private float damageTrailHp;
+
+    private record TargetSnapshot(
+            @Nullable LivingEntity entity, String name, String statusText,
+            boolean preview, boolean winning,
+            float dist, int armor, float curHp, float maxHp, float absorb,
+            float hpVal, float trailVal, float hurtFlash, float alpha, boolean avatar
+    ) {}
 
     public AppleTargetHUD() {
         super("TargetHUD", "ТаргетХуд в стиле Apple Liquid Glass", Category.DISPLAY);
@@ -124,13 +147,15 @@ public class AppleTargetHUD extends Module implements HudPreviewable {
         float alpha = AppleGlass.easeOutCubic(openProgress);
         float openScale = 0.96F + 0.04F * alpha;
         float userScale = scaleSetting.floatValue();
-
         boolean avatar = showAvatar.get();
-        float cardW = avatar ? 148.0F : 122.0F;
-        float cardH = 40.0F;
+        String style = styleSetting.get();
+
+        float[] size = computeCardSize(style, avatar);
+        float cardW = size[0];
+        float cardH = size[1];
         float scaledW = cardW * userScale;
         float scaledH = cardH * userScale;
-        float radius = AppleGlass.RADIUS_CARD;
+        float radius = cardRadius(style);
         float defaultX = (DisplayUtil.width() - scaledW) * 0.5F;
         float defaultY = DisplayUtil.height() - 120.0F;
 
@@ -141,14 +166,20 @@ public class AppleTargetHUD extends Module implements HudPreviewable {
             String statusText = preview ? "Preview" : (winning ? "Win" : "Lose");
             float dist = preview ? 3.2F : target.distanceTo(mc.player);
             int armor = target.getArmorValue();
+            float hurtFlash = preview ? 0.0F : Math.clamp(target.hurtTime / 10.0F, 0.0F, 1.0F) * 0.35F;
+
+            TargetSnapshot snap = new TargetSnapshot(
+                    target, target.getName().getString(), statusText,
+                    preview, winning, dist, armor, curHp, maxHp, absorb,
+                    smoothHp, damageTrailHp, hurtFlash, alpha, avatar
+            );
 
             graphics.pose().pushMatrix();
             graphics.pose().translate(pos[0] + scaledW * 0.5F, pos[1] + scaledH * 0.5F);
             graphics.pose().scale(userScale * openScale, userScale * openScale);
             graphics.pose().translate(-cardW * 0.5F, -cardH * 0.5F);
             try {
-                renderCard(graphics, cardW, cardH, target, target.getName().getString(), statusText,
-                        dist, armor, curHp, maxHp, absorb, smoothHp, damageTrailHp, alpha, avatar);
+                renderStyle(graphics, style, cardW, cardH, snap);
             } finally {
                 graphics.pose().popMatrix();
             }
@@ -157,99 +188,293 @@ public class AppleTargetHUD extends Module implements HudPreviewable {
         }
     }
 
-    private void renderCard(GuiGraphicsExtractor graphics, float cardW, float cardH,
-                            @Nullable LivingEntity target, String name, String statusText,
-                            float dist, int armor, float curHp, float maxHp, float absorb,
-                            float hpVal, float trailVal, float alpha, boolean avatar) {
+    private static float[] computeCardSize(String style, boolean avatar) {
+        return switch (style) {
+            case STYLE_RING -> new float[]{avatar ? 152.0F : 122.0F, 44.0F};
+            case STYLE_COMPACT -> new float[]{avatar ? 136.0F : 112.0F, 28.0F};
+            default -> new float[]{avatar ? 148.0F : 122.0F, 40.0F};
+        };
+    }
+
+    private static float cardRadius(String style) {
+        return style.equals(STYLE_COMPACT) ? AppleGlass.RADIUS_CONTROL : AppleGlass.RADIUS_CARD;
+    }
+
+    private void renderStyle(GuiGraphicsExtractor graphics, String style, float cardW, float cardH, TargetSnapshot s) {
+        switch (style) {
+            case STYLE_RING -> renderRing(graphics, cardW, cardH, s);
+            case STYLE_COMPACT -> renderCompact(graphics, cardW, cardH, s);
+            default -> renderClassic(graphics, cardW, cardH, s);
+        }
+    }
+
+    private static Color statusColor(TargetSnapshot s) {
+        if (s.preview()) {
+            return AppleGlass.TEXT_MUTED;
+        }
+        return s.winning() ? COLOR_WIN : COLOR_LOSE;
+    }
+
+    private static void drawAvatar(GuiGraphicsExtractor graphics, @Nullable LivingEntity target,
+                                   float hx, float hy, float size, float radius, boolean circle,
+                                   float hurtFlash, float alpha) {
+        if (target instanceof AbstractClientPlayer playerTarget) {
+            PlayerHead head = PlayerHead.of(hx, hy, size).player(playerTarget).alpha(alpha);
+            if (circle) {
+                head.circle();
+            } else {
+                head.radius(radius);
+            }
+            if (hurtFlash > 0.01F) {
+                head.mix(COLOR_LOSE, hurtFlash);
+            }
+            head.render(graphics);
+        } else {
+            AppleGlass.drawIconSlot(graphics, Fonts.ICONS2, AppleGlass.ICON_SWORD,
+                    hx, hy, size, circle ? size * 0.5F : radius, alpha);
+        }
+    }
+
+    private static String formatHpPair(TargetSnapshot s) {
+        if (s.absorb() > 0.05F) {
+            return AppleGlass.formatHp(s.curHp()) + " +" + AppleGlass.formatHp(s.absorb());
+        }
+        return AppleGlass.formatHp(s.curHp()) + " / " + AppleGlass.formatHp(s.maxHp());
+    }
+
+    // --- 0. Classic (original 148x40 Apple Liquid Glass card) ---
+
+    private void renderClassic(GuiGraphicsExtractor graphics, float cardW, float cardH, TargetSnapshot s) {
         Color sync = AppleGlass.iconColor();
-        AppleGlass.drawCard(graphics, 0.0F, 0.0F, cardW, cardH, AppleGlass.RADIUS_CARD, alpha, false);
+        AppleGlass.drawCard(graphics, 0.0F, 0.0F, cardW, cardH, AppleGlass.RADIUS_CARD, s.alpha(), false);
 
         float contentX = 8.0F;
-        if (avatar) {
+        if (s.avatar()) {
             float headSize = 28.0F;
             float hx = 6.0F;
             float hy = (cardH - headSize) * 0.5F;
-            float headRadius = AppleGlass.RADIUS_SMALL;
-            if (target instanceof AbstractClientPlayer playerTarget) {
-                PlayerHead.of(hx, hy, headSize)
-                        .player(playerTarget)
-                        .radius(headRadius)
-                        .alpha(alpha)
-                        .render(graphics);
-            } else {
-                AppleGlass.drawIconSlot(graphics, Fonts.ICONS2, AppleGlass.ICON_SWORD,
-                        hx, hy, headSize, headRadius, alpha);
-            }
+            drawAvatar(graphics, s.entity(), hx, hy, headSize, AppleGlass.RADIUS_SMALL, false, s.hurtFlash(), s.alpha());
             contentX = hx + headSize + 8.0F;
         }
         float contentW = cardW - contentX - 8.0F;
 
         float row1Y = 11.0F;
         boolean drawStatus = showStatus.get();
-        float statusW = drawStatus ? AppleGlass.textWidth(statusText, AppleGlass.TEXT_LABEL) + 6.0F : 0.0F;
+        float statusW = drawStatus ? AppleGlass.textWidth(s.statusText(), AppleGlass.TEXT_LABEL) + 6.0F : 0.0F;
         if (drawStatus) {
-            AppleGlass.drawTextRight(graphics, statusText, cardW - 8.0F, row1Y,
-                    AppleGlass.TEXT_LABEL, AppleGlass.TEXT_MUTED.multiplyAlpha(alpha));
+            AppleGlass.drawTextRight(graphics, s.statusText(), cardW - 8.0F, row1Y,
+                    AppleGlass.TEXT_LABEL, AppleGlass.TEXT_MUTED.multiplyAlpha(s.alpha()));
         }
 
-        String trimmedName = AppleGlass.FONT.trim(name, AppleGlass.TEXT_TITLE, Math.max(24.0F, contentW - statusW));
+        String trimmedName = AppleGlass.FONT.trim(s.name(), AppleGlass.TEXT_TITLE, Math.max(24.0F, contentW - statusW));
         AppleGlass.drawText(graphics, trimmedName, contentX, row1Y,
-                AppleGlass.TEXT_TITLE, AppleGlass.TEXT_PRIMARY.multiplyAlpha(alpha));
+                AppleGlass.TEXT_TITLE, AppleGlass.TEXT_PRIMARY.multiplyAlpha(s.alpha()));
 
         float row2Y = 21.0F;
         float rx = contentX;
         if (showDistance.get()) {
-            AppleGlass.drawIcon(graphics, Fonts.ICONS2, AppleGlass.ICON_PIN, rx, row2Y, sync.multiplyAlpha(alpha));
-            String distStr = String.format(Locale.ROOT, "%.1fm", dist);
+            AppleGlass.drawIcon(graphics, Fonts.ICONS2, AppleGlass.ICON_PIN, rx, row2Y, sync.multiplyAlpha(s.alpha()));
+            String distStr = String.format(Locale.ROOT, "%.1fm", s.dist());
             AppleGlass.drawText(graphics, distStr, rx + AppleGlass.ICON_BOX + AppleGlass.GAP_INNER, row2Y,
-                    AppleGlass.TEXT_LABEL, AppleGlass.TEXT_MUTED.multiplyAlpha(alpha));
+                    AppleGlass.TEXT_LABEL, AppleGlass.TEXT_MUTED.multiplyAlpha(s.alpha()));
             rx += AppleGlass.ICON_BOX + AppleGlass.GAP_INNER + AppleGlass.textWidth(distStr, AppleGlass.TEXT_LABEL) + 6.0F;
         }
-        if (showArmor.get() && armor > 0) {
-            AppleGlass.drawIcon(graphics, Fonts.ICONS2, AppleGlass.ICON_SHIELD, rx, row2Y, sync.multiplyAlpha(alpha));
-            AppleGlass.drawText(graphics, String.valueOf(armor), rx + AppleGlass.ICON_BOX + AppleGlass.GAP_INNER,
-                    row2Y, AppleGlass.TEXT_LABEL, AppleGlass.TEXT_MUTED.multiplyAlpha(alpha));
+        if (showArmor.get() && s.armor() > 0) {
+            AppleGlass.drawIcon(graphics, Fonts.ICONS2, AppleGlass.ICON_SHIELD, rx, row2Y, sync.multiplyAlpha(s.alpha()));
+            AppleGlass.drawText(graphics, String.valueOf(s.armor()), rx + AppleGlass.ICON_BOX + AppleGlass.GAP_INNER,
+                    row2Y, AppleGlass.TEXT_LABEL, AppleGlass.TEXT_MUTED.multiplyAlpha(s.alpha()));
         }
         if (showHpText.get()) {
-            String hpText = absorb > 0.05F
-                    ? AppleGlass.formatHp(curHp) + " +" + AppleGlass.formatHp(absorb)
-                    : AppleGlass.formatHp(curHp) + " / " + AppleGlass.formatHp(maxHp);
-            AppleGlass.drawTextRight(graphics, hpText, cardW - 8.0F, row2Y,
-                    AppleGlass.TEXT_LABEL, AppleGlass.TEXT_SECONDARY.multiplyAlpha(alpha));
+            AppleGlass.drawTextRight(graphics, formatHpPair(s), cardW - 8.0F, row2Y,
+                    AppleGlass.TEXT_LABEL, AppleGlass.TEXT_SECONDARY.multiplyAlpha(s.alpha()));
         }
 
         float barY = 29.0F;
         float barH = AppleGlass.BAR_HEIGHT;
         float barR = barH * 0.5F;
-        float trailRatio = Math.clamp(trailVal / maxHp, 0.0F, 1.0F);
-        float hpRatio = Math.clamp(hpVal / maxHp, 0.0F, 1.0F);
+        float trailRatio = Math.clamp(s.trailVal() / s.maxHp(), 0.0F, 1.0F);
+        float hpRatio = Math.clamp(s.hpVal() / s.maxHp(), 0.0F, 1.0F);
 
         Render2DUtils.drawRoundedRect(graphics, contentX, barY, contentW, barH, barR,
-                AppleGlass.TRACK_BG.multiplyAlpha(alpha));
+                AppleGlass.TRACK_BG.multiplyAlpha(s.alpha()));
         if (trailRatio > hpRatio + 0.005F) {
             Render2DUtils.drawRoundedRect(graphics, contentX, barY, contentW * trailRatio, barH, barR,
-                    Color.rgba(255, 255, 255, 68).multiplyAlpha(alpha));
+                    Color.rgba(255, 255, 255, 68).multiplyAlpha(s.alpha()));
         }
         if (hpRatio > 0.01F) {
             Render2DUtils.drawRoundedRect(graphics, contentX, barY, contentW * hpRatio, barH, barR,
-                    sync.multiplyAlpha(alpha));
+                    sync.multiplyAlpha(s.alpha()));
+        }
+    }
+
+    // --- 1. Ring (circular avatar framed by radial HP arc gauge) ---
+
+    private void renderRing(GuiGraphicsExtractor graphics, float cardW, float cardH, TargetSnapshot s) {
+        Color sync = AppleGlass.iconColor();
+        Color stColor = statusColor(s);
+        AppleGlass.drawCard(graphics, 0.0F, 0.0F, cardW, cardH, AppleGlass.RADIUS_CARD, s.alpha(), true);
+
+        float hpRatio = Math.clamp(s.hpVal() / s.maxHp(), 0.0F, 1.0F);
+        float trailRatio = Math.clamp(s.trailVal() / s.maxHp(), 0.0F, 1.0F);
+
+        float ringCx = 22.0F;
+        float ringCy = cardH * 0.5F;
+        float ringR = 14.5F;
+        float contentX;
+
+        if (s.avatar()) {
+            Render2DUtils.arc(ringCx, ringCy, ringR)
+                    .thickness(2.2F)
+                    .progress(1.0F)
+                    .startAngle(-90.0F)
+                    .roundCap(false)
+                    .color(AppleGlass.TRACK_BG.multiplyAlpha(s.alpha()))
+                    .render(graphics);
+            if (trailRatio > hpRatio + 0.005F) {
+                Render2DUtils.arc(ringCx, ringCy, ringR)
+                        .thickness(2.2F)
+                        .progress(trailRatio)
+                        .startAngle(-90.0F)
+                        .roundCap(true)
+                        .color(Color.rgba(255, 255, 255, 72).multiplyAlpha(s.alpha()))
+                        .render(graphics);
+            }
+            if (hpRatio > 0.01F) {
+                Render2DUtils.arc(ringCx, ringCy, ringR)
+                        .thickness(2.2F)
+                        .progress(hpRatio)
+                        .startAngle(-90.0F)
+                        .roundCap(true)
+                        .color(sync.multiplyAlpha(s.alpha()))
+                        .render(graphics);
+            }
+            float headSize = 22.0F;
+            drawAvatar(graphics, s.entity(), ringCx - headSize * 0.5F, ringCy - headSize * 0.5F,
+                    headSize, headSize * 0.5F, true, s.hurtFlash(), s.alpha());
+            contentX = 44.0F;
+        } else {
+            // Compact arc badge for HP percentage when avatar is hidden
+            contentX = 8.0F;
+        }
+
+        float contentW = cardW - contentX - 8.0F;
+        float hasAbsorb = s.absorb() > 0.05F ? 1.0F : 0.0F;
+        float row1Y = hasAbsorb > 0.5F ? 12.0F : 16.0F;
+        float row2Y = hasAbsorb > 0.5F ? 23.0F : 28.0F;
+
+        boolean drawStatus = showStatus.get();
+        float statusW = drawStatus ? AppleGlass.textWidth(s.statusText(), AppleGlass.TEXT_LABEL) + 10.0F : 0.0F;
+        if (drawStatus) {
+            float sx = cardW - 8.0F;
+            AppleGlass.drawTextRight(graphics, s.statusText(), sx, row1Y,
+                    AppleGlass.TEXT_LABEL, stColor.multiplyAlpha(s.alpha()));
+            float dotX = sx - AppleGlass.textWidth(s.statusText(), AppleGlass.TEXT_LABEL) - 5.0F;
+            Render2DUtils.drawCircle(graphics, dotX, row1Y, 1.5F, stColor.multiplyAlpha(s.alpha()));
+        }
+
+        String trimmedName = AppleGlass.FONT.trim(s.name(), AppleGlass.TEXT_TITLE, Math.max(24.0F, contentW - statusW));
+        AppleGlass.drawText(graphics, trimmedName, contentX, row1Y,
+                AppleGlass.TEXT_TITLE, AppleGlass.TEXT_PRIMARY.multiplyAlpha(s.alpha()));
+
+        float rx = contentX;
+        if (showDistance.get()) {
+            AppleGlass.drawIcon(graphics, Fonts.ICONS2, AppleGlass.ICON_PIN, rx, row2Y, AppleGlass.TEXT_MUTED.multiplyAlpha(s.alpha()));
+            String distStr = String.format(Locale.ROOT, "%.1fm", s.dist());
+            AppleGlass.drawText(graphics, distStr, rx + AppleGlass.ICON_BOX + AppleGlass.GAP_INNER, row2Y,
+                    AppleGlass.TEXT_LABEL, AppleGlass.TEXT_MUTED.multiplyAlpha(s.alpha()));
+            rx += AppleGlass.ICON_BOX + AppleGlass.GAP_INNER + AppleGlass.textWidth(distStr, AppleGlass.TEXT_LABEL) + 6.0F;
+        }
+        if (showArmor.get() && s.armor() > 0) {
+            AppleGlass.drawIcon(graphics, Fonts.ICONS2, AppleGlass.ICON_SHIELD, rx, row2Y, AppleGlass.TEXT_MUTED.multiplyAlpha(s.alpha()));
+            AppleGlass.drawText(graphics, String.valueOf(s.armor()), rx + AppleGlass.ICON_BOX + AppleGlass.GAP_INNER,
+                    row2Y, AppleGlass.TEXT_LABEL, AppleGlass.TEXT_MUTED.multiplyAlpha(s.alpha()));
+        }
+        if (showHpText.get()) {
+            String hpStr = s.avatar() ? formatHpPair(s) : Math.round(hpRatio * 100.0F) + "%";
+            AppleGlass.drawTextRight(graphics, hpStr, cardW - 8.0F, row2Y,
+                    AppleGlass.TEXT_LABEL, AppleGlass.TEXT_PRIMARY.multiplyAlpha(s.alpha()));
+        }
+
+        if (hasAbsorb > 0.5F && s.avatar()) {
+            float absorbRatio = Math.clamp(s.absorb() / 20.0F, 0.0F, 1.0F);
+            AppleGlass.drawProgressBar(graphics, contentX, 32.0F, contentW, 3.0F, absorbRatio, COLOR_ABSORB, s.alpha());
+        } else if (!s.avatar()) {
+            AppleGlass.drawProgressBar(graphics, contentX, 34.0F, contentW, 3.0F, hpRatio, sync, s.alpha());
+        }
+    }
+
+    // --- 2. Compact (tight 28px horizontal combat strip) ---
+
+    private void renderCompact(GuiGraphicsExtractor graphics, float cardW, float cardH, TargetSnapshot s) {
+        Color sync = AppleGlass.iconColor();
+        Color stColor = statusColor(s);
+        AppleGlass.drawCard(graphics, 0.0F, 0.0F, cardW, cardH, AppleGlass.RADIUS_CONTROL, s.alpha(), false);
+
+        float contentX = 8.0F;
+        if (s.avatar()) {
+            float headSize = 20.0F;
+            drawAvatar(graphics, s.entity(), 4.0F, 4.0F, headSize, 4.0F, false, s.hurtFlash(), s.alpha());
+            contentX = 28.0F;
+        }
+
+        String hpStr = AppleGlass.formatHp(s.curHp());
+        float rightReserved = showHpText.get() ? AppleGlass.textWidth(hpStr, AppleGlass.TEXT_TITLE) + 8.0F : 0.0F;
+        if (showStatus.get()) {
+            rightReserved += 7.0F;
+        }
+        float barW = cardW - contentX - rightReserved - 8.0F;
+        barW = Math.max(36.0F, barW);
+
+        String trimmedName = AppleGlass.FONT.trim(s.name(), AppleGlass.TEXT_BODY, barW);
+        AppleGlass.drawText(graphics, trimmedName, contentX, 9.5F,
+                AppleGlass.TEXT_BODY, AppleGlass.TEXT_PRIMARY.multiplyAlpha(s.alpha()));
+
+        float barY = 19.0F;
+        float barH = 3.0F;
+        float hpRatio = Math.clamp(s.hpVal() / s.maxHp(), 0.0F, 1.0F);
+        float trailRatio = Math.clamp(s.trailVal() / s.maxHp(), 0.0F, 1.0F);
+        Render2DUtils.drawRoundedRect(graphics, contentX, barY, barW, barH, 1.5F,
+                AppleGlass.TRACK_BG.multiplyAlpha(s.alpha()));
+        if (trailRatio > hpRatio + 0.005F) {
+            Render2DUtils.drawRoundedRect(graphics, contentX, barY, barW * trailRatio, barH, 1.5F,
+                    Color.rgba(255, 255, 255, 68).multiplyAlpha(s.alpha()));
+        }
+        if (hpRatio > 0.01F) {
+            Render2DUtils.drawRoundedRect(graphics, contentX, barY, barW * hpRatio, barH, 1.5F,
+                    sync.multiplyAlpha(s.alpha()));
+        }
+
+        float rx = cardW - 8.0F;
+        if (showStatus.get()) {
+            Render2DUtils.drawCircle(graphics, rx - 2.0F, cardH * 0.5F, 2.0F, stColor.multiplyAlpha(s.alpha()));
+            rx -= 8.0F;
+        }
+        if (showHpText.get()) {
+            AppleGlass.drawTextRight(graphics, hpStr, rx, cardH * 0.5F,
+                    AppleGlass.TEXT_TITLE, AppleGlass.TEXT_PRIMARY.multiplyAlpha(s.alpha()));
         }
     }
 
     @Override
     public float previewHeight() {
-        return 48.0F;
+        return 52.0F;
     }
 
     @Override
     public void renderPreview(GuiGraphicsExtractor graphics, float x, float y, float width, float height, float alpha, float dt) {
         Minecraft mc = Minecraft.getInstance();
         boolean avatar = showAvatar.get();
-        float cardW = avatar ? 148.0F : 122.0F;
-        float cardH = 40.0F;
+        String style = styleSetting.get();
+        float[] size = computeCardSize(style, avatar);
+        float cardW = size[0];
+        float cardH = size[1];
         String name = mc.player != null ? mc.player.getName().getString() : "Player";
+        TargetSnapshot sample = new TargetSnapshot(
+                mc.player, name, "Win",
+                false, true, 3.2F, 12,
+                16.0F, 20.0F, 0.0F, 16.0F, 18.2F, 0.0F, alpha, avatar
+        );
         HudPreviewable.withCenteredScale(graphics, x, y, width, height, cardW, cardH, 5.0F, 0.92F, () ->
-                renderCard(graphics, cardW, cardH, mc.player, name, "Win", 3.2F, 12,
-                        16.0F, 20.0F, 0.0F, 16.0F, 16.0F, alpha, avatar));
+                renderStyle(graphics, style, cardW, cardH, sample));
     }
 }

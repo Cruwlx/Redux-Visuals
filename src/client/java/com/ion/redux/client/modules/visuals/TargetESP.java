@@ -31,6 +31,7 @@ public class TargetESP extends Module {
     private static final String MODE_GHOSTS = "Призраки";
     private static final String MODE_MARKER = "Маркер";
     private static final String MODE_NEON = "Неон";
+    private static final String MODE_SCANNER = "Сканнер";
     private static final String TARGET_PLAYERS = "Игроки";
     private static final String TARGET_ALL = "Все";
 
@@ -55,12 +56,42 @@ public class TargetESP extends Module {
     private static final int MAX_ORBS_PER_GHOST = 320;
     private static final double ORB_SPACING_RATIO = 0.22;
 
+    private static final int SCANNER_SEGMENTS = 96;
+    private static final int SCANNER_HALO_SIDES = 14;
+    private static final int SCANNER_CORE_SIDES = 8;
+    private static final double[] SCANNER_ANGLE = new double[SCANNER_SEGMENTS + 1];
+    private static final double[] SCANNER_COS = new double[SCANNER_SEGMENTS + 1];
+    private static final double[] SCANNER_SIN = new double[SCANNER_SEGMENTS + 1];
+    private static final double[] SCANNER_HALO_COS = new double[SCANNER_HALO_SIDES + 1];
+    private static final double[] SCANNER_HALO_SIN = new double[SCANNER_HALO_SIDES + 1];
+    private static final double[] SCANNER_CORE_COS = new double[SCANNER_CORE_SIDES + 1];
+    private static final double[] SCANNER_CORE_SIN = new double[SCANNER_CORE_SIDES + 1];
+
+    static {
+        for (int i = 0; i <= SCANNER_SEGMENTS; i++) {
+            double angle = (Math.PI * 2.0 * i) / SCANNER_SEGMENTS;
+            SCANNER_ANGLE[i] = angle;
+            SCANNER_COS[i] = Math.cos(angle);
+            SCANNER_SIN[i] = Math.sin(angle);
+        }
+        for (int j = 0; j <= SCANNER_HALO_SIDES; j++) {
+            double phi = (Math.PI * 2.0 * j) / SCANNER_HALO_SIDES;
+            SCANNER_HALO_COS[j] = Math.cos(phi);
+            SCANNER_HALO_SIN[j] = Math.sin(phi);
+        }
+        for (int j = 0; j <= SCANNER_CORE_SIDES; j++) {
+            double phi = (Math.PI * 2.0 * j) / SCANNER_CORE_SIDES;
+            SCANNER_CORE_COS[j] = Math.cos(phi);
+            SCANNER_CORE_SIN[j] = Math.sin(phi);
+        }
+    }
+
     private static volatile @Nullable TargetESP instance;
 
     private final ModeSetting mode = addSetting(new ModeSetting(
             "Режим",
             MODE_GHOSTS,
-            List.of(MODE_GHOSTS, MODE_MARKER, MODE_NEON)
+            List.of(MODE_GHOSTS, MODE_MARKER, MODE_NEON, MODE_SCANNER)
     ));
     private final ModeSetting markerTexture = addSetting(new ModeSetting(
             "Текстура",
@@ -92,7 +123,7 @@ public class TargetESP extends Module {
     );
     private final SliderSetting neonOpacity = addSetting(
             new SliderSetting("Прозрачность", 0.70F, 0.00F, 1.00F, 0.05F)
-                    .visible(() -> mode.is(MODE_NEON))
+                    .visible(() -> mode.is(MODE_NEON) || mode.is(MODE_SCANNER))
     );
     private final SliderSetting neonBlur = addSetting(
             new SliderSetting("Сила блюра", 1.00F, 0.00F, 2.00F, 0.05F)
@@ -100,11 +131,11 @@ public class TargetESP extends Module {
     );
     private final SliderSetting neonOutlineWidth = addSetting(
             new SliderSetting("Толщина обводки", 1.80F, 0.75F, 4.00F, 0.25F)
-                    .visible(() -> mode.is(MODE_NEON))
+                    .visible(() -> mode.is(MODE_NEON) || mode.is(MODE_SCANNER))
     );
     private final SliderSetting neonBloom = addSetting(
             new SliderSetting("Bloom", 1.00F, 0.00F, 2.00F, 0.05F)
-                    .visible(() -> mode.is(MODE_NEON))
+                    .visible(() -> mode.is(MODE_NEON) || mode.is(MODE_SCANNER))
     );
 
     private final Deque<PosSample> posHistory = new ArrayDeque<>();
@@ -125,11 +156,16 @@ public class TargetESP extends Module {
     private final int[] orbRgbArr = new int[MAX_ORBS_PER_GHOST];
     private final double[] anchorScratch = new double[3];
 
+    private final int[] scannerHaloCol = new int[SCANNER_SEGMENTS + 1];
+    private final int[] scannerCoreCol = new int[SCANNER_SEGMENTS + 1];
+    private final int[] scannerSkirtRgb = new int[SCANNER_SEGMENTS + 1];
+
     private @Nullable LivingEntity activeTarget;
     private float fadeAlpha;
     private double elapsedTime;
     private double orbitTime;
     private double markerTime;
+    private double scannerTime;
     private long lastFrameNanos;
 
     public TargetESP() {
@@ -192,6 +228,7 @@ public class TargetESP extends Module {
         fadeAlpha = 0.0F;
         activeTarget = null;
         markerTime = 0.0;
+        scannerTime = 0.0;
         posHistory.clear();
     }
 
@@ -222,6 +259,7 @@ public class TargetESP extends Module {
         if (aimed != null) {
             if (aimed != activeTarget) {
                 activeTarget = aimed;
+                scannerTime = 0.0;
                 posHistory.clear();
             }
             fadeAlpha = Math.min(1.0F, fadeAlpha + dt * 10.0F);
@@ -252,6 +290,12 @@ public class TargetESP extends Module {
         if (mode.is(MODE_MARKER)) {
             markerTime += dt * speedMult * 0.45;
             renderMarker(event.cameraPos(), targetPos, activeTarget.getBbWidth(), activeTarget.getBbHeight());
+            return;
+        }
+
+        if (mode.is(MODE_SCANNER)) {
+            scannerTime += dt * speedMult;
+            renderScanner(event.cameraPos(), targetPos, activeTarget.getBbWidth(), activeTarget.getBbHeight());
             return;
         }
 
@@ -333,6 +377,162 @@ public class TargetESP extends Module {
         }
 
         Render3DUtils.drawTexturedBillboard(tex, cx, cy, cz, drawSize, roll, argb1, argb2, 0.0F, true);
+    }
+
+    private void renderScanner(Vec3 camPos, Vec3 targetPos, float targetWidth, float targetHeight) {
+        int rawArgb = color.get().argb();
+        float baseAlpha = (rawArgb >>> 24) / 255.0F;
+        float masterAlpha = neonOpacity.floatValue() * baseAlpha;
+        float effectiveAlpha = masterAlpha * fadeAlpha;
+        if (effectiveAlpha <= 0.004F) {
+            return;
+        }
+
+        double phase = scannerTime * 2.15;
+        double normY = 0.5 - 0.5 * Math.cos(phase);
+        double velY = Math.sin(phase);
+        double scanY = targetPos.y + targetHeight * (0.04 + 0.92 * normY);
+
+        float popScale = 1.18F - 0.18F * (float) smootherStep(fadeAlpha);
+        double radius = Math.max(0.55, targetWidth * 0.80 + 0.14) * popScale;
+
+        int primary = 0xFF000000 | (rawArgb & 0xFFFFFF);
+        int secondary = resolveNeonSecondaryArgb(primary);
+        int headGlow = resolveNeonHeadGlowArgb(secondary);
+
+        float widthScale = Math.clamp(0.65F + neonOutlineWidth.floatValue() * 0.24F, 0.72F, 1.65F);
+        float bloomVal = Math.max(0.0F, neonBloom.floatValue());
+        float bloomScale = Math.min(1.65F, bloomVal);
+        boolean drawHalo = bloomVal > 0.01F;
+
+        double cx = targetPos.x;
+        double cz = targetPos.z;
+        double dx = cx - camPos.x;
+        double dy = scanY - camPos.y;
+        double dz = cz - camPos.z;
+        double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        double distScale = Math.clamp(1.0 + Math.max(0.0, dist - 4.0) * 0.03, 1.0, 1.5);
+
+        double haloR = (0.068 + 0.044 * bloomScale) * (0.80 + 0.20 * widthScale) * distScale;
+        double coreR = 0.011 * widthScale * distScale;
+        float haloAlpha = Math.min(0.45F, effectiveAlpha * 0.34F * bloomScale);
+        float coreAlpha = Math.min(0.75F, effectiveAlpha * 0.62F);
+
+        double absVel = Math.abs(velY);
+        double skirtDir = velY >= 0.0 ? -1.0 : 1.0;
+        double skirtHeight = Math.clamp((0.12 + 0.32 * absVel) * targetHeight, 0.08, targetHeight * 0.48);
+        double midY = Math.clamp(scanY + skirtDir * (skirtHeight * 0.38), targetPos.y + 0.01, targetPos.y + targetHeight + 0.04);
+        double tailY = Math.clamp(scanY + skirtDir * skirtHeight, targetPos.y + 0.01, targetPos.y + targetHeight + 0.04);
+        float skirtTopAlpha = (float) Math.min(0.46, effectiveAlpha * (0.16 + 0.30 * absVel));
+        float skirtMidAlpha = skirtTopAlpha * 0.42F;
+
+        double timeSec = (System.nanoTime() % 1_000_000_000_000L) / 1.0E9;
+        for (int i = 0; i < SCANNER_SEGMENTS; i++) {
+            double a = SCANNER_ANGLE[i];
+            float wave = 0.5F + 0.5F * (float) Math.cos(a * 2.0 - timeSec * 1.85);
+            float smoothWave = wave * wave * (3.0F - 2.0F * wave);
+            float crest = wave * wave * wave;
+            int grad = ColorMath.lerp(primary, secondary, smoothWave);
+            int rgb = ColorMath.lerp(grad, headGlow, crest * 0.28F);
+            scannerSkirtRgb[i] = rgb;
+            scannerHaloCol[i] = ColorMath.multiplyAlpha(rgb, haloAlpha);
+            scannerCoreCol[i] = ColorMath.multiplyAlpha(ColorMath.brighter(rgb, 0.42F), coreAlpha);
+        }
+        scannerSkirtRgb[SCANNER_SEGMENTS] = scannerSkirtRgb[0];
+        scannerHaloCol[SCANNER_SEGMENTS] = scannerHaloCol[0];
+        scannerCoreCol[SCANNER_SEGMENTS] = scannerCoreCol[0];
+
+        boolean drawSkirt = skirtTopAlpha > 0.004F && Math.abs(tailY - scanY) > 0.005;
+        for (int i = 0; i < SCANNER_SEGMENTS; i++) {
+            int i1 = i + 1;
+            double cosT0 = SCANNER_COS[i];
+            double sinT0 = SCANNER_SIN[i];
+            double cosT1 = SCANNER_COS[i1];
+            double sinT1 = SCANNER_SIN[i1];
+
+            double x0 = cx + cosT0 * radius;
+            double z0 = cz + sinT0 * radius;
+            double x1 = cx + cosT1 * radius;
+            double z1 = cz + sinT1 * radius;
+
+            if (drawSkirt) {
+                int rgb0 = scannerSkirtRgb[i];
+                int rgb1 = scannerSkirtRgb[i1];
+                int t0 = ColorMath.multiplyAlpha(ColorMath.brighter(rgb0, 0.20F), skirtTopAlpha);
+                int t1 = ColorMath.multiplyAlpha(ColorMath.brighter(rgb1, 0.20F), skirtTopAlpha);
+                int m0 = ColorMath.multiplyAlpha(rgb0, skirtMidAlpha);
+                int m1 = ColorMath.multiplyAlpha(rgb1, skirtMidAlpha);
+                int b0 = rgb0 & 0x00FFFFFF;
+                int b1 = rgb1 & 0x00FFFFFF;
+
+                Render3DUtils.drawQuad(
+                        x0, scanY, z0,
+                        x1, scanY, z1,
+                        x1, midY, z1,
+                        x0, midY, z0,
+                        t0, t1, m1, m0,
+                        true
+                );
+                Render3DUtils.drawQuad(
+                        x0, midY, z0,
+                        x1, midY, z1,
+                        x1, tailY, z1,
+                        x0, tailY, z0,
+                        m0, m1, b1, b0,
+                        true
+                );
+            }
+
+            if (drawHalo && haloAlpha > 0.002F) {
+                int c0 = scannerHaloCol[i];
+                int c1 = scannerHaloCol[i1];
+                for (int j = 0; j < SCANNER_HALO_SIDES; j++) {
+                    int j1 = j + 1;
+                    double pCos = SCANNER_HALO_COS[j];
+                    double pSin = SCANNER_HALO_SIN[j];
+                    double nCos = SCANNER_HALO_COS[j1];
+                    double nSin = SCANNER_HALO_SIN[j1];
+
+                    float nx00 = (float) (pCos * cosT0), ny0 = (float) pSin, nz00 = (float) (pCos * sinT0);
+                    float nx01 = (float) (nCos * cosT0), ny1 = (float) nSin, nz01 = (float) (nCos * sinT0);
+                    float nx10 = (float) (pCos * cosT1), nz10 = (float) (pCos * sinT1);
+                    float nx11 = (float) (nCos * cosT1), nz11 = (float) (nCos * sinT1);
+
+                    Render3DUtils.drawRimGlowQuad(
+                            x0 + nx00 * haloR, scanY + ny0 * haloR, z0 + nz00 * haloR, nx00, ny0, nz00, c0,
+                            x0 + nx01 * haloR, scanY + ny1 * haloR, z0 + nz01 * haloR, nx01, ny1, nz01, c0,
+                            x1 + nx11 * haloR, scanY + ny1 * haloR, z1 + nz11 * haloR, nx11, ny1, nz11, c1,
+                            x1 + nx10 * haloR, scanY + ny0 * haloR, z1 + nz10 * haloR, nx10, ny0, nz10, c1
+                    );
+                }
+            }
+
+            if (coreAlpha > 0.002F) {
+                int c0 = scannerCoreCol[i];
+                int c1 = scannerCoreCol[i1];
+                for (int j = 0; j < SCANNER_CORE_SIDES; j++) {
+                    int j1 = j + 1;
+                    double pCos = SCANNER_CORE_COS[j];
+                    double pSin = SCANNER_CORE_SIN[j];
+                    double nCos = SCANNER_CORE_COS[j1];
+                    double nSin = SCANNER_CORE_SIN[j1];
+
+                    double ox00 = pCos * cosT0 * coreR, oy0 = pSin * coreR, oz00 = pCos * sinT0 * coreR;
+                    double ox01 = nCos * cosT0 * coreR, oy1 = nSin * coreR, oz01 = nCos * sinT0 * coreR;
+                    double ox10 = pCos * cosT1 * coreR, oz10 = pCos * sinT1 * coreR;
+                    double ox11 = nCos * cosT1 * coreR, oz11 = nCos * sinT1 * coreR;
+
+                    Render3DUtils.drawQuad(
+                            x0 + ox00, scanY + oy0, z0 + oz00,
+                            x0 + ox01, scanY + oy1, z0 + oz01,
+                            x1 + ox11, scanY + oy1, z1 + oz11,
+                            x1 + ox10, scanY + oy0, z1 + oz10,
+                            c0, c0, c1, c1,
+                            true
+                    );
+                }
+            }
+        }
     }
 
     private @Nullable Identifier resolveMarkerTexture() {

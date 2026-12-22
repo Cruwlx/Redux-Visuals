@@ -62,6 +62,12 @@ void main() {
         + texture(Sampler0, clamp(clampedUv + vec2( blurTexel.x * extra, -blurTexel.y * extra) * 0.75, vec2(0.001), vec2(0.999))).rgb * 0.04
         + texture(Sampler0, clamp(clampedUv + vec2(-blurTexel.x * extra, -blurTexel.y * extra) * 0.75, vec2(0.001), vec2(0.999))).rgb * 0.04;
 
-    float outAlpha = clamp(maskCov * min(blurStrength, 1.0) * (0.62 + 0.34 * masterAlpha), 0.0, 0.94);
+    float exactMode = TextureMat[3].x;
+    float outAlpha;
+    if (exactMode > 0.5) {
+        outAlpha = clamp(maskCov * clamp(blurStrength, 0.0, 1.0) * masterAlpha, 0.0, 1.0);
+    } else {
+        outAlpha = clamp(maskCov * min(blurStrength, 1.0) * (0.62 + 0.34 * masterAlpha), 0.0, 0.94);
+    }
     fragColor = vec4(blurred, outAlpha);
 }

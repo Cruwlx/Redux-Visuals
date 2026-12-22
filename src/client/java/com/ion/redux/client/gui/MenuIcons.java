@@ -14,10 +14,18 @@ public final class MenuIcons {
     public static final String SUN = "T";
     public static final String MOON = "8";
     public static final String CHECK_BOX = "C";
-    public static final String GRID = ":";
-    public static final String SHIELD_USER = "P";
+    public static final String GRID = "p";
+    public static final String SHIELD_USER = "r";
+    public static final String WIRE_GLOBE = "X";
     public static final String IMAGE = "3";
 
+    public static final String CUBE = "w";
+    public static final String CHAT = "g";
+    public static final String LOGOUT = "A";
+    public static final String SETTINGS_GEAR = "h";
+    public static final String LAYERS_LINE = "G";
+    public static final String EDIT = "n";
+    public static final String PIN = "H";
     public static final String USER = "e";
     public static final String USER_ADD = "y";
     public static final String PLUS_CIRCLE = "E";

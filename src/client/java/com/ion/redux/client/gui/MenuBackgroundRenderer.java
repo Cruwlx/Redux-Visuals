@@ -1,6 +1,7 @@
 package com.ion.redux.client.gui;
 
 import com.ion.redux.client.clickgui.GuiTheme;
+import com.ion.redux.client.gui.account.AccountSwitcherScreen;
 import com.ion.redux.client.modules.visuals.Ambience;
 import com.ion.redux.client.render.color.Color;
 import com.mojang.blaze3d.pipeline.RenderTarget;
@@ -52,15 +53,27 @@ public final class MenuBackgroundRenderer {
     public static void init() {
     }
 
+    public static boolean isInGamePause() {
+        Minecraft mc = Minecraft.getInstance();
+        return mc != null && mc.level != null && mc.gui != null
+                && mc.gui.overlay() == null
+                && mc.gui.screen() instanceof ReduxPauseScreen;
+    }
+
     public static boolean shouldRender(Minecraft mc) {
-        if (mc == null || mc.level != null || mc.gui == null) {
+        if (mc == null || mc.gui == null) {
             return false;
         }
         Screen screen = mc.gui.screen();
-        if (screen == null) {
+        if (screen == null || mc.gui.overlay() != null) {
             return false;
         }
-        return mc.gui.overlay() == null;
+        if (mc.level != null) {
+            return screen instanceof ReduxPauseScreen
+                    || screen instanceof ReduxSettingsScreen
+                    || screen instanceof ReduxWorldOptionsScreen;
+        }
+        return true;
     }
 
     public static void renderBeforeBlur() {
@@ -88,7 +101,14 @@ public final class MenuBackgroundRenderer {
         smoothMouseY += (targetMy - smoothMouseY) * lerpT;
 
         Screen screen = mc.gui.screen();
-        float targetDim = (screen instanceof MainMenuScreen) ? 0.0F : 0.85F;
+        float targetDim = (screen instanceof MainMenuScreen
+                || screen instanceof ReduxPauseScreen
+                || screen instanceof ReduxSingleplayerScreen
+                || screen instanceof ReduxSettingsScreen
+                || screen instanceof ReduxWorldOptionsScreen
+                || screen instanceof ReduxResourcePacksScreen
+                || screen instanceof AccountSwitcherScreen
+                || screen instanceof ReduxMultiplayerScreen) ? 0.0F : 0.85F;
         smoothDim += (targetDim - smoothDim) * (1.0F - (float) Math.exp(-7.0F * dt));
 
         Color accent = Ambience.getSyncColor();
@@ -112,6 +132,14 @@ public final class MenuBackgroundRenderer {
         GpuBufferSlice dynamicTransforms = RenderSystem.getDynamicUniforms()
                 .writeTransform(IDENTITY_MV, COLOR_MODULATOR, MODEL_OFFSET, EXTRA_DATA);
 
+        int scissorW = main.width;
+        if (mc.level != null && screen instanceof ReduxPauseScreen pause) {
+            scissorW = Math.clamp(Math.round(main.width * pause.panelWidthFraction()), 0, main.width);
+            if (scissorW <= 0) {
+                return;
+            }
+        }
+
         try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                 () -> "Redux Menu Background",
                 main.getColorTextureView(),
@@ -119,7 +147,13 @@ public final class MenuBackgroundRenderer {
         )) {
             pass.setPipeline(RenderSystem.getCompiledPipeline(PIPELINE));
             pass.setUniform("DynamicTransforms", dynamicTransforms);
-            pass.draw(3, 1, 0, 0);
+            if (scissorW < main.width) {
+                pass.enableScissor(0, 0, scissorW, main.height);
+                pass.draw(3, 1, 0, 0);
+                pass.disableScissor();
+            } else {
+                pass.draw(3, 1, 0, 0);
+            }
         }
     }
 }

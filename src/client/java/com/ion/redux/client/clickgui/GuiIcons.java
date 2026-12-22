@@ -16,6 +16,7 @@ public final class GuiIcons {
     public static final String GEAR = "U";
     public static final String SLIDERS = "n";
     public static final String SEARCH = "b";
+    public static final String STAR = "c";
     public static final String PLAY = "R";
     public static final String CUBE = "Z";
     public static final String PALETTE = "V";
