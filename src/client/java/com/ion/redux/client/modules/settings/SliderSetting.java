@@ -5,6 +5,7 @@ public final class SliderSetting extends Setting<Float> {
     private final float max;
     private final float step;
     private final String suffix;
+    private boolean showActualValue;
 
     public SliderSetting(String name, float defaultValue, float min, float max, float step) {
         this(name, defaultValue, min, max, step, "");
@@ -58,7 +59,15 @@ public final class SliderSetting extends Setting<Float> {
         super.set(clamped);
     }
 
+    public SliderSetting showActualValue() {
+        showActualValue = true;
+        return this;
+    }
+
     public String formattedValue() {
+        if (showActualValue) {
+            return Math.round(floatValue()) + suffix;
+        }
         int percent = Math.round(1.0F + normalized() * 99.0F);
         return Math.clamp(percent, 1, 100) + "%";
     }

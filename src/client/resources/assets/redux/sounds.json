@@ -18,7 +18,7 @@
   "gui.open": {
     "sounds": [
       {
-        "name": "redux:gui/open",
+        "name": "redux:gui/spin_open",
         "stream": false
       }
     ]
@@ -26,7 +26,7 @@
   "gui.close": {
     "sounds": [
       {
-        "name": "redux:gui/close",
+        "name": "redux:gui/spin_close",
         "stream": false
       }
     ]
@@ -125,6 +125,31 @@
         "name": "redux:gui/delete",
         "stream": false
       }
+    ]
+  },
+  "hit.bell": {
+    "sounds": [
+      "redux:hit/bell"
+    ]
+  },
+  "hit.click": {
+    "sounds": [
+      "redux:hit/click"
+    ]
+  },
+  "hit.crystal": {
+    "sounds": [
+      "redux:hit/crystal"
+    ]
+  },
+  "hit.metal": {
+    "sounds": [
+      "redux:hit/metal"
+    ]
+  },
+  "hit.pulse": {
+    "sounds": [
+      "redux:hit/pulse"
     ]
   }
 }

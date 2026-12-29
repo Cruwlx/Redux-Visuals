@@ -69,7 +69,7 @@ public class PlacementFX extends Module {
     private @Nullable ClientLevel lastLevel;
 
     public PlacementFX() {
-        super("Placement FX", "Плавные анимации постановки блоков", Category.EFFECTS);
+        super("Placement FX", "Плавные анимации постановки блоков", Category.WORLD);
         instance = this;
     }
 

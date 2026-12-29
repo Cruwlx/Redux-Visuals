@@ -71,9 +71,11 @@ public final class GuiIcons {
 
     public static String forCategory(Category category) {
         return switch (category) {
-            case EFFECTS -> SPARKLES;
-            case DISPLAY -> EYE;
-            case OTHER -> CUBE;
+            case COMBAT -> SPARKLES;
+            case PLAYER -> EYE;
+            case WORLD -> CUBE;
+            case INTERFACE -> STACK;
+            case MISC -> GEAR;
         };
     }
 }

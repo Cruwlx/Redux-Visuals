@@ -15,6 +15,7 @@ public abstract class Module {
     private final List<Setting<?>> settings = new ArrayList<>();
     private boolean enabled;
     private boolean blockedByServer;
+    private boolean holdBind;
     private int keyCode = InputConstants.UNKNOWN.getValue();
 
     protected Module(String name, String description, Category category) {
@@ -77,6 +78,17 @@ public abstract class Module {
                 }
                 onEnable();
             }
+        }
+    }
+
+    public boolean holdBind() {
+        return holdBind;
+    }
+
+    public void setHoldBind(boolean hold) {
+        if (holdBind != hold) {
+            holdBind = hold;
+            ConfigManager.markDirty();
         }
     }
 

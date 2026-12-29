@@ -20,7 +20,7 @@ public class BetterChat extends Module {
     private final BooleanSetting extendedHistory = addSetting(new BooleanSetting("История 1000 строк", true));
 
     public BetterChat() {
-        super("BetterChat", "Время в чате, прозрачный фон и расширенная история", Category.OTHER);
+        super("BetterChat", "Время в чате, прозрачный фон и расширенная история", Category.INTERFACE);
         instance = this;
     }
 

@@ -95,7 +95,7 @@ public class DestroyFX extends Module {
     private long lastFrameNs;
 
     public DestroyFX() {
-        super("DestroyFX", "Плавная анимация и современный эффект ломания блоков", Category.EFFECTS);
+        super("DestroyFX", "Плавная анимация и современный эффект ломания блоков", Category.WORLD);
         instance = this;
     }
 

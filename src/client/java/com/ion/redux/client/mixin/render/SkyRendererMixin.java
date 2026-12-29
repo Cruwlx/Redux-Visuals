@@ -2,6 +2,7 @@ package com.ion.redux.client.mixin.render;
 
 import com.ion.redux.client.modules.visuals.Ambience;
 import com.ion.redux.client.render.sky.SkyShaderRenderer;
+import com.ion.redux.client.render.weather.WeatherWorldRenderer;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import net.minecraft.client.renderer.SkyRenderer;
@@ -24,6 +25,9 @@ public abstract class SkyRendererMixin {
     private void redux$renderSkyShaderTail(GpuBufferSlice fogBuffer, SkyRenderState state, CallbackInfo ci) {
         if (state.skybox == DimensionType.Skybox.NONE) {
             return;
+        }
+        if (WeatherWorldRenderer.isWeatherActiveOrFading()) {
+            WeatherWorldRenderer.renderSky(renderTarget, fogBuffer, state);
         }
         SkyShaderRenderer.Mode mode = Ambience.getSkyShaderMode();
         if (mode != SkyShaderRenderer.Mode.OFF) {

@@ -90,7 +90,7 @@ public final class LiquidGlass {
     }
 
     public LiquidGlass blurStrength(int strength) {
-        this.blurStrength = Math.clamp(strength, 1, 5);
+        this.blurStrength = Math.clamp(strength, 0, 5);
         return this;
     }
 
@@ -138,7 +138,7 @@ public final class LiquidGlass {
         int frostBit = strongFrost ? 1 : 0;
         int packedTop = topLeft | (topRight << 6) | (style.id << 12) | (frostBit << 14) | ((opacity & 1) << 15);
         int packedBottom = bottomLeft | (bottomRight << 6) | ((opacity >> 1) << 12);
-        BlurKey blurKey = new BlurKey(BlurType.KAWASE, blurStrength);
+        BlurKey blurKey = blurStrength == 0 ? null : new BlurKey(BlurType.KAWASE, blurStrength);
         return new LiquidGlassRenderState(
                 blurKey,
                 DisplayBatcher.pose(graphics),

@@ -8,6 +8,7 @@ import com.ion.redux.client.modules.Module;
 import com.ion.redux.client.modules.settings.ColorSetting;
 import com.ion.redux.client.modules.settings.ModeSetting;
 import com.ion.redux.client.modules.settings.SliderSetting;
+import com.ion.redux.client.render.MarkerTextures;
 import com.ion.redux.client.render.Render3DUtils;
 import com.ion.redux.client.render.color.Color;
 import com.ion.redux.client.render.color.ColorMath;
@@ -34,11 +35,8 @@ public class TargetESP extends Module {
     private static final String TARGET_PLAYERS = "Игроки";
     private static final String TARGET_ALL = "Все";
 
-    private static final String MARKER_1 = "Маркер 1";
-    private static final String MARKER_2 = "Маркер 2";
-    private static final String MARKER_3 = "Маркер 3";
-    private static final String MARKER_4 = "Маркер 4";
-    private static final String MARKER_TEX_BASE = "/assets/redux/textures/World_render/TargetESP/";
+    private static final float FADE_IN_SPEED = 10.0F;
+    private static final float FADE_OUT_SPEED = 6.5F;
 
     private static final String ORBIZ_TEXTURE_KEY = "particle_orbiznew";
     private static final String ORBIZ_TEXTURE_PATH = "/assets/redux/textures/World_render/Particles/orbiznew.png";
@@ -93,8 +91,8 @@ public class TargetESP extends Module {
     ));
     private final ModeSetting markerTexture = addSetting(new ModeSetting(
             "Текстура",
-            MARKER_1,
-            List.of(MARKER_1, MARKER_2, MARKER_3, MARKER_4)
+            MarkerTextures.OPTIONS.getFirst(),
+            MarkerTextures.OPTIONS
     ).visible(() -> mode.is(MODE_MARKER)));
     private final ModeSetting targets = addSetting(new ModeSetting(
             "Цели",
@@ -163,7 +161,7 @@ public class TargetESP extends Module {
     private long lastFrameNanos;
 
     public TargetESP() {
-        super("TargetESP", "Визуальная подсветка цели при наведении", Category.EFFECTS);
+        super("TargetESP", "Визуальная подсветка цели при наведении", Category.COMBAT);
         instance = this;
     }
 
@@ -229,7 +227,7 @@ public class TargetESP extends Module {
                 scannerTime = 0.0;
                 posHistory.clear();
             }
-            fadeAlpha = Math.min(1.0F, fadeAlpha + dt * 10.0F);
+            fadeAlpha = Math.min(1.0F, fadeAlpha + dt * FADE_IN_SPEED);
         } else if (activeTarget != null) {
             if (!activeTarget.isAlive() || activeTarget.isRemoved() || activeTarget.isInvisible()
                     || !isLineOfSightClear(mc, activeTarget, partialTicks)) {
@@ -237,7 +235,7 @@ public class TargetESP extends Module {
                 fadeAlpha = 0.0F;
                 posHistory.clear();
             } else {
-                fadeAlpha = Math.max(0.0F, fadeAlpha - dt * 6.5F);
+                fadeAlpha = Math.max(0.0F, fadeAlpha - dt * FADE_OUT_SPEED);
                 if (fadeAlpha <= 0.005F) {
                     activeTarget = null;
                     fadeAlpha = 0.0F;
@@ -257,7 +255,7 @@ public class TargetESP extends Module {
 
         if (mode.is(MODE_MARKER)) {
             markerTime += dt * speedMult * 0.45;
-            renderMarker(event.cameraPos(), targetPos, activeTarget.getBbWidth(), activeTarget.getBbHeight());
+            renderMarker(event.cameraPos(), targetPos, activeTarget.getBbWidth(), activeTarget.getBbHeight() * BabyBoy.scale(activeTarget));
             return;
         }
 
@@ -287,7 +285,7 @@ public class TargetESP extends Module {
     }
 
     private void renderMarker(Vec3 camPos, Vec3 targetPos, float targetWidth, float targetHeight) {
-        Identifier tex = resolveMarkerTexture();
+        Identifier tex = MarkerTextures.resolve(markerTexture.get());
         if (tex == null) {
             return;
         }
@@ -503,24 +501,12 @@ public class TargetESP extends Module {
         }
     }
 
-    private @Nullable Identifier resolveMarkerTexture() {
-        String selected = markerTexture.get();
-        String file;
-        String key;
-        if (MARKER_2.equals(selected)) {
-            file = "target2.png";
-            key = "targetesp_marker_2";
-        } else if (MARKER_3.equals(selected)) {
-            file = "target3.png";
-            key = "targetesp_marker_3";
-        } else if (MARKER_4.equals(selected)) {
-            file = "target4.png";
-            key = "targetesp_marker_4";
-        } else {
-            file = "target.png";
-            key = "targetesp_marker_1";
-        }
-        return Render3DUtils.resolveAssetTexture(key, MARKER_TEX_BASE + file);
+    static float hitAlpha(float elapsedSeconds, float lifetimeSeconds) {
+        TargetESP esp = instance;
+        float opacity = esp == null ? 1.0F : esp.color.get().alpha() / 255.0F;
+        float envelope = Math.clamp(Math.min(elapsedSeconds * FADE_IN_SPEED,
+                (lifetimeSeconds - elapsedSeconds) * FADE_OUT_SPEED), 0.0F, 1.0F);
+        return opacity * envelope;
     }
 
     private static double smootherStep(double x) {

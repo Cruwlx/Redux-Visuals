@@ -26,7 +26,7 @@ public class AppleTotemCounter extends Module implements HudPreviewable {
     private float popAnim;
 
     public AppleTotemCounter() {
-        super("Totem Counter", "Счётчик тотемов в стиле Apple Liquid Glass", Category.DISPLAY);
+        super("Totem Counter", "Счётчик тотемов в стиле Apple Liquid Glass", Category.INTERFACE);
         setEnabled(true);
     }
 
@@ -74,7 +74,7 @@ public class AppleTotemCounter extends Module implements HudPreviewable {
             try {
                 AppleGlass.drawCard(graphics, 0.0F, 0.0F, pillW, pillH, radius, 1.0F, false);
 
-                Color textCol = count > 0 ? AppleGlass.TEXT_PRIMARY : AppleGlass.TEXT_MUTED;
+                Color textCol = count > 0 ? AppleGlass.textPrimary() : AppleGlass.textMuted();
                 AppleGlass.drawTextRight(graphics, label, pillW - AppleGlass.PAD_CARD, pillH * 0.5F,
                         AppleGlass.TEXT_TITLE, textCol);
 
@@ -128,7 +128,7 @@ public class AppleTotemCounter extends Module implements HudPreviewable {
         HudPreviewable.withCenteredScale(graphics, x, y, width, height, pillW, pillH, 6.0F, 0.95F, () -> {
             AppleGlass.drawCard(graphics, 0.0F, 0.0F, pillW, pillH, AppleGlass.RADIUS_CARD, alpha, false);
             AppleGlass.drawIconSlot(graphics, Fonts.ICONS2, AppleGlass.ICON_SHIELD, 6.0F, 6.0F, 16.0F, 5.0F, alpha);
-            Color textCol = (finalCount > 0 ? AppleGlass.TEXT_PRIMARY : AppleGlass.TEXT_MUTED).multiplyAlpha(alpha);
+            Color textCol = (finalCount > 0 ? AppleGlass.textPrimary() : AppleGlass.textMuted()).multiplyAlpha(alpha);
             AppleGlass.drawTextRight(graphics, label, pillW - AppleGlass.PAD_CARD, pillH * 0.5F,
                     AppleGlass.TEXT_TITLE, textCol);
         });

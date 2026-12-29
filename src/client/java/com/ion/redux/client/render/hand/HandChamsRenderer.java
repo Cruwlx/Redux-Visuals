@@ -36,14 +36,28 @@ public final class HandChamsRenderer {
 
     private static final Identifier SCREENQUAD_VSH = Identifier.withDefaultNamespace("core/screenquad");
     private static final Identifier BLUR_FSH = Identifier.fromNamespaceAndPath("redux", "core/hand_chams_blur");
+    private static final Identifier REFRACT_FSH = Identifier.fromNamespaceAndPath("redux", "core/hand_chams_refract");
     private static final Identifier DETAIL_FSH = Identifier.fromNamespaceAndPath("redux", "core/hand_chams_detail");
     private static final Identifier COMPOSITE_FSH = Identifier.fromNamespaceAndPath("redux", "core/hand_chams_composite");
+    private static final Identifier MODES_FSH = Identifier.fromNamespaceAndPath("redux", "core/hand_chams_modes");
 
     private static final RenderPipeline BLUR_PIPELINE = RenderPipelines.register(
             RenderPipeline.builder(RenderPipelines.POST_PROCESSING_SNIPPET)
                     .withLocation(Identifier.fromNamespaceAndPath("redux", "pipeline/hand_chams_blur"))
                     .withVertexShader(SCREENQUAD_VSH)
                     .withFragmentShader(BLUR_FSH)
+                    .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+                    .withBindGroupLayout(BindGroupLayouts.SAMPLER0_SAMPLER1_SAMPLER2)
+                    .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
+                    .withCull(false)
+                    .build()
+    );
+
+    private static final RenderPipeline REFRACT_PIPELINE = RenderPipelines.register(
+            RenderPipeline.builder(RenderPipelines.POST_PROCESSING_SNIPPET)
+                    .withLocation(Identifier.fromNamespaceAndPath("redux", "pipeline/hand_chams_refract"))
+                    .withVertexShader(SCREENQUAD_VSH)
+                    .withFragmentShader(REFRACT_FSH)
                     .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
                     .withBindGroupLayout(BindGroupLayouts.SAMPLER0_SAMPLER1_SAMPLER2)
                     .withColorTargetState(new ColorTargetState(BlendFunction.TRANSLUCENT))
@@ -91,9 +105,38 @@ public final class HandChamsRenderer {
                     .build()
     );
 
+    private static final RenderPipeline MODES_COMPOSITE_PIPELINE = RenderPipelines.register(
+            RenderPipeline.builder(RenderPipelines.POST_PROCESSING_SNIPPET)
+                    .withLocation(Identifier.fromNamespaceAndPath("redux", "pipeline/hand_chams_modes"))
+                    .withVertexShader(SCREENQUAD_VSH)
+                    .withFragmentShader(MODES_FSH)
+                    .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+                    .withBindGroupLayout(BindGroupLayouts.SAMPLER0_SAMPLER1)
+                    .withColorTargetState(new ColorTargetState(new BlendFunction(
+                            BlendFactor.ONE, BlendFactor.ONE, BlendFactor.ZERO, BlendFactor.ONE
+                    )))
+                    .withCull(false)
+                    .build()
+    );
+
+    private static final RenderPipeline MODES_COMPOSITE_NORMAL_PIPELINE = RenderPipelines.register(
+            RenderPipeline.builder(RenderPipelines.POST_PROCESSING_SNIPPET)
+                    .withLocation(Identifier.fromNamespaceAndPath("redux", "pipeline/hand_chams_modes_normal"))
+                    .withVertexShader(SCREENQUAD_VSH)
+                    .withFragmentShader(MODES_FSH)
+                    .withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)
+                    .withBindGroupLayout(BindGroupLayouts.SAMPLER0_SAMPLER1)
+                    .withColorTargetState(new ColorTargetState(new BlendFunction(
+                            BlendFactor.ONE, BlendFactor.ONE_MINUS_SRC_ALPHA, BlendFactor.ZERO, BlendFactor.ONE
+                    )))
+                    .withCull(false)
+                    .build()
+    );
+
     private static final Matrix4f BLUR_MAT = new Matrix4f();
     private static final Matrix4f DETAIL_MAT = new Matrix4f();
     private static final Matrix4f COMPOSITE_MAT = new Matrix4f();
+    private static final Vector3f SCRATCH_OFFSET = new Vector3f();
     private static final Vector4f SCRATCH_COLOR = new Vector4f();
     private static final Vector4f SCRATCH_COL = new Vector4f();
 
@@ -139,13 +182,18 @@ public final class HandChamsRenderer {
         boolean trailActive = HandTrail.isActive();
         HandChams mod = HandChams.getInstance();
         boolean chamsActive = HandChams.shouldApplyCurrentHand() && mod != null && mod.resolveMasterAlpha() > 0.002F;
+        int chamsMode = chamsActive ? mod.chamsModeIndex() : HandChams.MODE_INDEX_CLASSIC;
         boolean neonMode = chamsActive && mod.isNeonOutline();
         float bloomVal = chamsActive ? mod.bloomStrength() : 0.0F;
         float animTimeSec = chamsActive ? (timeSec * mod.animSpeed()) : timeSec;
 
-        boolean needSdfField = (chamsActive && (bloomVal > 0.01F || neonMode)) || (trailActive && neonMode);
+        boolean needSdfField = (chamsActive && (chamsMode > HandChams.MODE_INDEX_CLASSIC || bloomVal > 0.01F || neonMode))
+                || (trailActive && neonMode);
+        float sdfCaptureStrength = (neonMode || chamsMode > HandChams.MODE_INDEX_CLASSIC)
+                ? Math.max(bloomVal, 0.85F)
+                : bloomVal;
         TextureTarget bloomOut = needSdfField
-                ? SharedPostTargets.captureSilhouetteBloom(mainTarget, maskTarget, Math.max(bloomVal, neonMode ? 0.85F : 0.0F))
+                ? SharedPostTargets.captureSilhouetteBloom(mainTarget, maskTarget, sdfCaptureStrength)
                 : null;
 
         if (trailActive) {
@@ -156,53 +204,60 @@ public final class HandChamsRenderer {
             float masterAlpha = mod.resolveMasterAlpha();
             float blurVal = mod.blurStrength();
             float detailMix = mod.detailMix();
-            float fillStrength = mod.fillStrength();
+            float fillStrength = mod.fillStrength() * mod.resolveFillAlpha();
             boolean outlineEnabled = mod.isOutlineEnabled();
+            boolean normalBlend = mod.isNormalBlend();
             GpuTextureView sdfView = bloomOut != null ? bloomOut.getColorTextureView() : maskTarget.getColorTextureView();
 
-            if (blurVal > 0.01F) {
+            int primary = mod.resolvePrimaryArgb();
+            int secondary = mod.resolveSecondaryArgb(primary);
+            int headGlow = mod.resolveHeadGlowArgb(secondary);
+
+            if (chamsMode == HandChams.MODE_INDEX_LIQUID_GLASS) {
+                int glassLevels = blurVal < 0.35F ? 1 : (blurVal < 1.15F ? 2 : 3);
+                TextureTarget glassBlur = SharedPostTargets.captureLiquidGlassBlur(mainTarget, glassLevels);
+                if (glassBlur != null) {
+                    renderBackdropPass(mainTarget, glassBlur, sdfView, blurVal, masterAlpha, neonMode, animTimeSec, 0.0F);
+                }
+            } else if (blurVal > 0.01F) {
                 TextureTarget worldBlur = SharedPostTargets.captureWorldBlur(mainTarget, blurVal >= 0.55F, true);
                 if (worldBlur != null) {
-                    renderBlurPass(mainTarget, worldBlur, sdfView, blurVal, masterAlpha, neonMode, animTimeSec);
+                    if (chamsMode == HandChams.MODE_INDEX_ASCII) {
+                        renderBackdropPass(mainTarget, worldBlur, sdfView, blurVal, masterAlpha, neonMode, animTimeSec, 1.0F);
+                    } else {
+                        renderBlurPass(mainTarget, worldBlur, sdfView, blurVal, masterAlpha, neonMode, animTimeSec);
+                    }
                 }
             }
-            if (detailMix > 0.005F) {
-                renderDetailPass(mainTarget, sdfView, detailMix * masterAlpha, neonMode, animTimeSec);
+            if (detailMix > 0.005F && chamsMode != HandChams.MODE_INDEX_ASCII) {
+                // Cap overlay alpha so high Detail never fully erases Blur or Liquid Glass refraction beneath.
+                renderDetailPass(mainTarget, sdfView, detailMix * 0.55F * masterAlpha, neonMode, animTimeSec);
             }
-            boolean hasCompositeContent = fillStrength > 0.002F || bloomVal > 0.01F || outlineEnabled;
+            float effectiveFill = switch (chamsMode) {
+                case HandChams.MODE_INDEX_SHADER -> 0.78F;
+                case HandChams.MODE_INDEX_ASCII -> 0.85F;
+                default -> fillStrength;
+            };
+            boolean hasCompositeContent = effectiveFill > 0.002F || bloomVal > 0.01F || outlineEnabled;
             if (hasCompositeContent) {
-                RenderPipeline pipe = mod.isNormalBlend() ? COMPOSITE_NORMAL_PIPELINE : COMPOSITE_PIPELINE;
-                if (mod.hasCustomOutlineColor()) {
-                    if (fillStrength > 0.002F || bloomVal > 0.01F) {
-                        int primary = mod.resolvePrimaryArgb();
-                        int secondary = mod.resolveSecondaryArgb(primary);
-                        int headGlow = mod.resolveHeadGlowArgb(secondary);
-                        renderCompositePass(
-                                mainTarget, sdfView, pipe,
-                                primary, secondary, headGlow,
-                                mod.styleModeFloat(), masterAlpha,
-                                fillStrength, 0.0F, mod.outlineWidth(), 0.0F,
-                                bloomVal, animTimeSec
-                        );
-                    }
-                    int outArgb = mod.resolveOutlineArgb();
+                RenderPipeline classicPipe = normalBlend ? COMPOSITE_NORMAL_PIPELINE : COMPOSITE_PIPELINE;
+                RenderPipeline modePipe = normalBlend ? MODES_COMPOSITE_NORMAL_PIPELINE : MODES_COMPOSITE_PIPELINE;
+                if (chamsMode == HandChams.MODE_INDEX_CLASSIC) {
                     renderCompositePass(
-                            mainTarget, sdfView, pipe,
-                            outArgb, outArgb, outArgb,
-                            1.0F, masterAlpha,
-                            0.0F, mod.outlineModeFloat(), mod.outlineWidth(), mod.outlineBrightness(),
-                            0.0F, animTimeSec
-                    );
-                } else {
-                    int primary = mod.resolvePrimaryArgb();
-                    int secondary = mod.resolveSecondaryArgb(primary);
-                    int headGlow = mod.resolveHeadGlowArgb(secondary);
-                    renderCompositePass(
-                            mainTarget, sdfView, pipe,
+                            mainTarget, sdfView, classicPipe,
                             primary, secondary, headGlow,
                             mod.styleModeFloat(), masterAlpha,
-                            fillStrength, mod.outlineModeFloat(), mod.outlineWidth(), mod.outlineBrightness(),
+                            effectiveFill, mod.outlineModeFloat(), mod.outlineWidth(), mod.outlineBrightness(),
                             bloomVal, animTimeSec
+                    );
+                } else {
+                    renderModeCompositePass(
+                            mainTarget, sdfView, modePipe,
+                            chamsMode, normalBlend,
+                            primary, secondary, headGlow,
+                            mod.styleModeFloat(), masterAlpha,
+                            effectiveFill, mod.outlineModeFloat(), mod.outlineWidth(), mod.outlineBrightness(),
+                            bloomVal, blurVal, detailMix, animTimeSec
                     );
                 }
             }
@@ -236,6 +291,41 @@ public final class HandChamsRenderer {
                 Optional.empty()
         )) {
             pass.setPipeline(RenderSystem.getCompiledPipeline(BLUR_PIPELINE));
+            RenderSystem.bindDefaultUniforms(pass);
+            pass.setUniform("DynamicTransforms", dynamicTransforms);
+            pass.setUniform("Sampler0", blurOut.getColorTextureView(), linearSampler);
+            pass.setUniform("Sampler1", maskTarget.getColorTextureView(), linearSampler);
+            pass.setUniform("Sampler2", sdfView, linearSampler);
+            pass.draw(3, 1, 0, 0);
+        }
+    }
+
+    private static void renderBackdropPass(
+            RenderTarget mainTarget,
+            TextureTarget blurOut,
+            GpuTextureView sdfView,
+            float blurStrength,
+            float masterAlpha,
+            boolean neonMode,
+            float timeSec,
+            float backdropMode
+    ) {
+        if (maskTarget == null) {
+            return;
+        }
+        SCRATCH_OFFSET.set(backdropMode, 0.0F, 0.0F);
+        BLUR_MAT.identity();
+        BLUR_MAT.setColumn(0, SCRATCH_COL.set(blurStrength, masterAlpha, neonMode ? 1.0F : 0.0F, timeSec));
+        GpuBufferSlice dynamicTransforms = RenderSystem.getDynamicUniforms()
+                .writeTransform(IDENTITY_MAT, ONE_COLOR, SCRATCH_OFFSET, BLUR_MAT);
+        GpuSampler linearSampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+
+        try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+                () -> "HandChams Backdrop",
+                mainTarget.getColorTextureView(),
+                Optional.empty()
+        )) {
+            pass.setPipeline(RenderSystem.getCompiledPipeline(REFRACT_PIPELINE));
             RenderSystem.bindDefaultUniforms(pass);
             pass.setUniform("DynamicTransforms", dynamicTransforms);
             pass.setUniform("Sampler0", blurOut.getColorTextureView(), linearSampler);
@@ -334,6 +424,81 @@ public final class HandChamsRenderer {
 
         try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                 () -> "HandChams Composite",
+                mainTarget.getColorTextureView(),
+                Optional.empty()
+        )) {
+            pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
+            RenderSystem.bindDefaultUniforms(pass);
+            pass.setUniform("DynamicTransforms", dynamicTransforms);
+            pass.setUniform("Sampler0", maskTarget.getColorTextureView(), linearSampler);
+            pass.setUniform("Sampler1", sdfView, linearSampler);
+            pass.draw(3, 1, 0, 0);
+        }
+    }
+
+    private static void renderModeCompositePass(
+            RenderTarget mainTarget,
+            GpuTextureView sdfView,
+            RenderPipeline pipeline,
+            int chamsMode,
+            boolean normalBlend,
+            int primary,
+            int secondary,
+            int headGlow,
+            float styleMode,
+            float masterAlpha,
+            float fillStrength,
+            float outlineMode,
+            float outlineWidth,
+            float outlineBrightness,
+            float bloomStrength,
+            float blurStrength,
+            float detailMix,
+            float timeSec
+    ) {
+        if (maskTarget == null) {
+            return;
+        }
+
+        SCRATCH_COLOR.set(
+                ((primary >> 16) & 0xFF) / 255.0F,
+                ((primary >> 8) & 0xFF) / 255.0F,
+                (primary & 0xFF) / 255.0F,
+                masterAlpha
+        );
+        SCRATCH_OFFSET.set(chamsMode, blurStrength, detailMix);
+        COMPOSITE_MAT.identity();
+        COMPOSITE_MAT.setColumn(0, SCRATCH_COL.set(
+                ((secondary >> 16) & 0xFF) / 255.0F,
+                ((secondary >> 8) & 0xFF) / 255.0F,
+                (secondary & 0xFF) / 255.0F,
+                styleMode
+        ));
+        COMPOSITE_MAT.setColumn(1, SCRATCH_COL.set(
+                fillStrength,
+                outlineMode,
+                outlineWidth,
+                bloomStrength
+        ));
+        COMPOSITE_MAT.setColumn(2, SCRATCH_COL.set(
+                timeSec,
+                ((headGlow >> 16) & 0xFF) / 255.0F,
+                ((headGlow >> 8) & 0xFF) / 255.0F,
+                (headGlow & 0xFF) / 255.0F
+        ));
+        COMPOSITE_MAT.setColumn(3, SCRATCH_COL.set(
+                outlineBrightness,
+                normalBlend ? 1.0F : 0.0F,
+                0.0F,
+                1.0F
+        ));
+
+        GpuBufferSlice dynamicTransforms = RenderSystem.getDynamicUniforms()
+                .writeTransform(IDENTITY_MAT, SCRATCH_COLOR, SCRATCH_OFFSET, COMPOSITE_MAT);
+        GpuSampler linearSampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+
+        try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+                () -> "HandChams Mode Composite",
                 mainTarget.getColorTextureView(),
                 Optional.empty()
         )) {

@@ -2,12 +2,13 @@ package com.ion.redux.client.modules.display;
 
 import com.ion.redux.client.clickgui.GuiIcons;
 import com.ion.redux.client.clickgui.GuiTheme;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import com.ion.redux.client.gui.MenuTheme;
-import com.ion.redux.client.modules.visuals.Ambience;
+
 import com.ion.redux.client.render.Render2DUtils;
 import com.ion.redux.client.render.blur.BlurType;
 import com.ion.redux.client.render.color.Color;
-import com.ion.redux.client.render.glass.LiquidGlass;
 import com.ion.redux.client.render.text.Text;
 import com.ion.redux.client.render.text.TextAlign;
 import com.ion.redux.client.render.text.VerticalAlign;
@@ -71,14 +72,8 @@ public final class AppleGlass {
     public static final Color ROW_ALT = Color.rgba(255, 255, 255, 8);
     public static final Color SHADOW_SOFT = Color.rgba(0, 0, 0, 56);
     public static final Color SHADOW_CARD = Color.rgba(0, 0, 0, 72);
-    public static final Color TRACK_BG = Color.rgba(255, 255, 255, 24);
+    public static final Color TRACK_BG = Color.rgba(255, 255, 255, 38);
 
-    private static final Color GLASS_PILL_TL = Color.rgba(26, 28, 34, 80);
-    private static final Color GLASS_PILL_BR = Color.rgba(16, 18, 22, 96);
-    private static final Color GLASS_CARD_TL = Color.rgba(22, 24, 30, 94);
-    private static final Color GLASS_CARD_BR = Color.rgba(14, 15, 19, 110);
-    private static final Color GLASS_ISLAND_TL = Color.rgba(24, 26, 32, 86);
-    private static final Color GLASS_ISLAND_BR = Color.rgba(15, 16, 20, 102);
 
     private static long lastFrameNanos = System.nanoTime();
     private static long lastUpdateFrameId = -1L;
@@ -117,132 +112,100 @@ public final class AppleGlass {
     }
 
     public static Color iconColor() {
-        return Ambience.getSyncColor();
+        return GuiTheme.accentOnSurface();
     }
 
     public static Color accent() {
-        return Ambience.getSyncColor();
+        return GuiTheme.accentOnSurface();
+    }
+
+    public static Color textPrimary() {
+        return GuiTheme.textPrimary();
+    }
+
+    public static Color textSecondary() {
+        return GuiTheme.textSecondary();
+    }
+
+    public static Color textMuted() {
+        return GuiTheme.textMuted();
     }
 
     public static void drawPill(GuiGraphicsExtractor graphics, float x, float y, float w, float h,
                                 float radius, float alpha, boolean strongFrost) {
-        if (w <= 0.0F || h <= 0.0F || alpha <= 0.01F) {
-            return;
-        }
-        if (AppleStyle.isNormal()) {
-            drawGuiBlurBox(graphics, x, y, w, h, radius, alpha, strongFrost);
-            return;
-        }
-        Render2DUtils.shadow(x, y + 1.5F, w, h)
-                .radius(radius)
-                .blur(8.0F)
-                .color(SHADOW_SOFT.multiplyAlpha(alpha))
-                .render(graphics);
+        drawHudPanel(graphics, x, y, w, h, radius, GuiTheme.panel(255), alpha);
+    }
 
-        Color tl = strongFrost ? GLASS_PILL_TL.withAlpha(114) : GLASS_PILL_TL;
-        Color br = strongFrost ? GLASS_PILL_BR.withAlpha(128) : GLASS_PILL_BR;
-        LiquidGlass.of(x, y, w, h)
-                .radius(radius)
-                .style(LiquidGlass.Style.PILL)
-                .strongFrost(strongFrost)
-                .blurStrength(strongFrost ? 3 : 2)
-                .gradient(tl, br)
-                .alpha(alpha)
-                .render(graphics);
+    static float hudScale() {
+        return Math.min(com.ion.redux.client.render.DisplayUtil.width() / 960f,
+                com.ion.redux.client.render.DisplayUtil.height() / 540f);
+    }
+
+    static void timerRing(GuiGraphicsExtractor g, float cx, float cy, float elapsed, Color color, float alpha) {
+        Render2DUtils.drawArc(g, cx, cy, 2.5f, 1, 1, GuiTheme.trackBg().multiplyAlpha(alpha));
+        Render2DUtils.drawArc(g, cx, cy, 2.5f, 1, Math.clamp(elapsed, 0f, 1f), color.multiplyAlpha(alpha));
+    }
+
+    static void drawItem(GuiGraphicsExtractor g, net.minecraft.world.item.ItemStack stack, float x, float y, float size) {
+        g.pose().pushMatrix();
+        try {
+            g.pose().translate(x, y);
+            g.pose().scale(size / 16);
+            g.item(stack, 0, 0);
+        } finally {
+            g.pose().popMatrix();
+        }
+    }
+
+    static final EquipmentSlot[] GEAR = {
+            EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET
+    };
+
+    static void drawEquipment(GuiGraphicsExtractor g, LivingEntity entity, float x, float cy, float size) {
+        if (size < 3) return;
+        g.pose().pushMatrix();
+        try {
+            g.pose().translate(x, cy - size / 2);
+            g.pose().scale(size / 16);
+            for (int i = 0; i < GEAR.length; i++) {
+                var stack = entity.getItemBySlot(GEAR[i]);
+                if (!stack.isEmpty()) g.item(stack, i * 22, 0);
+            }
+        } finally {
+            g.pose().popMatrix();
+        }
+    }
+
+    public static void drawPanel(GuiGraphicsExtractor graphics, float x, float y, float w, float h,
+                                 float radius, Color tint, float alpha) {
+        if (w <= 0.0F || h <= 0.0F || alpha <= 0.01F) return;
+        Render2DUtils.drawRoundedRect(graphics, x, y, w, h, radius, tint.withAlpha(255).multiplyAlpha(alpha));
+    }
+
+    static void drawHudPanel(GuiGraphicsExtractor graphics, float x, float y, float w, float h,
+                             float radius, Color tint, float alpha) {
+        float opacity = AppleStyle.hudOpacity();
+        int strength = AppleStyle.hudBlur();
+        Render2DUtils.blur(x, y, w, h).radius(radius)
+                .type(BlurType.KAWASE).strength(strength)
+                .tint(tint.withAlpha(204).multiplyAlpha(opacity))
+                .alpha(alpha).render(graphics);
     }
 
     public static void drawCard(GuiGraphicsExtractor graphics, float x, float y, float w, float h,
                                 float radius, float alpha, boolean strongFrost) {
-        if (w <= 0.0F || h <= 0.0F || alpha <= 0.01F) {
-            return;
-        }
-        if (AppleStyle.isNormal()) {
-            drawGuiBlurBox(graphics, x, y, w, h, radius, alpha, strongFrost);
-            return;
-        }
-        Render2DUtils.shadow(x, y + 2.0F, w, h)
-                .radius(radius)
-                .blur(10.0F)
-                .color(SHADOW_CARD.multiplyAlpha(alpha))
-                .render(graphics);
-
-        Color tl = strongFrost ? GLASS_CARD_TL.withAlpha(128) : GLASS_CARD_TL;
-        Color br = strongFrost ? GLASS_CARD_BR.withAlpha(142) : GLASS_CARD_BR;
-        LiquidGlass.of(x, y, w, h)
-                .radius(radius)
-                .style(LiquidGlass.Style.CARD)
-                .strongFrost(strongFrost)
-                .blurStrength(strongFrost ? 3 : 2)
-                .gradient(tl, br)
-                .alpha(alpha)
-                .render(graphics);
+        drawHudPanel(graphics, x, y, w, h, radius, GuiTheme.panel(255), alpha);
     }
 
     public static void drawIsland(GuiGraphicsExtractor graphics, float x, float y, float w, float h,
                                   float radius, float alpha, boolean strongFrost) {
-        if (w <= 0.0F || h <= 0.0F || alpha <= 0.01F) {
-            return;
-        }
-        if (AppleStyle.isNormal()) {
-            drawGuiBlurBox(graphics, x, y, w, h, radius, alpha, strongFrost);
-            return;
-        }
-        Render2DUtils.shadow(x, y + 1.5F, w, h)
-                .radius(radius)
-                .blur(10.0F)
-                .color(SHADOW_CARD.multiplyAlpha(alpha * 0.9F))
-                .render(graphics);
-
-        Color tl = strongFrost ? GLASS_ISLAND_TL.withAlpha(120) : GLASS_ISLAND_TL;
-        Color br = strongFrost ? GLASS_ISLAND_BR.withAlpha(134) : GLASS_ISLAND_BR;
-        LiquidGlass.of(x, y, w, h)
-                .radius(radius)
-                .style(LiquidGlass.Style.ISLAND)
-                .strongFrost(strongFrost)
-                .blurStrength(strongFrost ? 3 : 2)
-                .gradient(tl, br)
-                .alpha(alpha)
-                .render(graphics);
-    }
-
-    private static void drawGuiBlurBox(GuiGraphicsExtractor graphics, float x, float y, float w, float h,
-                                       float radius, float alpha, boolean strongFrost) {
-        Render2DUtils.shadow(x, y + 1.5F, w, h)
-                .radius(radius)
-                .blur(10.0F)
-                .color(GuiTheme.SHADOW_COLOR.multiplyAlpha(alpha * 0.72F))
-                .render(graphics);
-
-        Render2DUtils.blur(x, y, w, h)
-                .radius(radius)
-                .type(BlurType.KAWASE)
-                .strength(strongFrost ? 5 : 4)
-                .tint(GuiTheme.WINDOW_COLOR)
-                .alpha(alpha)
-                .render(graphics);
+        drawHudPanel(graphics, x, y, w, h, radius, GuiTheme.panel(255), alpha);
     }
 
     public static void drawAccentGlass(GuiGraphicsExtractor graphics, float x, float y, float w, float h,
                                        float radius, float alpha) {
-        if (w <= 0.0F || h <= 0.0F || alpha <= 0.01F) {
-            return;
-        }
-        Color sync = iconColor();
-        if (AppleStyle.isNormal()) {
-            Render2DUtils.drawRoundedRect(graphics, x, y, w, h, radius,
-                    Color.rgba(255, 255, 255, 18).lerp(sync.withAlpha(52), 0.32F).multiplyAlpha(alpha));
-            return;
-        }
-        Color tl = Color.rgb(255, 255, 255).lerp(sync, 0.30F).withAlpha(58);
-        Color br = sync.withAlpha(42);
-
-        LiquidGlass.of(x, y, w, h)
-                .radius(radius)
-                .style(LiquidGlass.Style.ACCENT)
-                .blurStrength(2)
-                .gradient(tl, br)
-                .alpha(alpha)
-                .render(graphics);
+        Color fill = GuiTheme.panel(255).lerp(GuiTheme.accentColor(), 0.32F);
+        drawPanel(graphics, x, y, w, h, radius, fill, alpha * AppleStyle.hudOpacity());
     }
 
     public static void drawProgressBar(GuiGraphicsExtractor graphics, float x, float y, float w,
@@ -256,7 +219,7 @@ public final class AppleGlass {
             return;
         }
         float r = h * 0.5F;
-        Render2DUtils.drawRoundedRect(graphics, x, y, w, h, r, TRACK_BG.multiplyAlpha(alpha));
+        Render2DUtils.drawRoundedRect(graphics, x, y, w, h, r, GuiTheme.trackBg().multiplyAlpha(alpha));
         float fill = Math.clamp(progress, 0.0F, 1.0F);
         float fw = w * fill;
         if (fw > 0.75F) {
@@ -272,17 +235,19 @@ public final class AppleGlass {
     public static void drawIconSlot(GuiGraphicsExtractor graphics, MsdfFont iconFont, String icon,
                                     float x, float y, float size, float radius, float alpha) {
         Render2DUtils.drawRoundedRect(graphics, x, y, size, size, radius,
-                Color.rgba(255, 255, 255, 14).multiplyAlpha(alpha));
+                GuiTheme.surfaceRow(false).multiplyAlpha(alpha));
         GuiIcons.drawIcon(graphics, iconFont, icon, x + size * 0.5F, y + size * 0.5F,
                 size * 0.48F, iconColor().multiplyAlpha(alpha));
     }
 
     public static void drawDividerV(GuiGraphicsExtractor graphics, float x, float centerY, float height, float alpha) {
-        Render2DUtils.drawRoundedRect(graphics, x, centerY - height * 0.5F, 0.6F, height, 0.3F, DIVIDER.multiplyAlpha(alpha));
+        Render2DUtils.drawRoundedRect(graphics, x, centerY - height * 0.5F, 0.6F, height, 0.3F,
+                GuiTheme.hairline().multiplyAlpha(alpha));
     }
 
     public static void drawDividerH(GuiGraphicsExtractor graphics, float x, float y, float width, float alpha) {
-        Render2DUtils.drawRoundedRect(graphics, x, y, width, 0.55F, 0.25F, DIVIDER.multiplyAlpha(alpha));
+        Render2DUtils.drawRoundedRect(graphics, x, y, width, 0.55F, 0.25F,
+                GuiTheme.hairline().multiplyAlpha(alpha));
     }
 
     public static void drawText(GuiGraphicsExtractor graphics, String text, float x, float y, float size, Color color) {

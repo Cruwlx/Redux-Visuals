@@ -20,6 +20,7 @@ public final class BatchRenderState implements GuiElementRenderState {
     private TextureSetup textureSetup;
     private @Nullable ScreenRectangle scissor;
     private @Nullable ScreenRectangle bounds;
+    private float opacity, trail;
     private int minX;
     private int minY;
     private int maxX;
@@ -80,13 +81,33 @@ public final class BatchRenderState implements GuiElementRenderState {
         maxY = Math.max(maxY, y1);
     }
 
-    void seal() {
+    void seal(float opacity, float trail) {
+        this.opacity = opacity;
+        this.trail = trail;
+        minY += (int) Math.floor(Math.min(0, trail));
+        maxY += (int) Math.ceil(Math.max(0, trail));
         bounds = new ScreenRectangle(minX, minY, maxX - minX, maxY - minY);
     }
 
     @Override
     public void buildVertices(VertexConsumer consumer) {
-        List<GuiElementRenderState> members = this.members;
+        if (opacity == 1 && trail == 0) {
+            emit(consumer);
+            return;
+        }
+        // Shorter exposures converge to a single sharp sample near rest.
+        boolean packed = members.getFirst() instanceof com.ion.redux.client.render.blur.BlurRenderState
+                || members.getFirst() instanceof com.ion.redux.client.render.glass.LiquidGlassRenderState;
+        int taps = Math.min(7, (int) Math.abs(trail));
+        float blur = Math.min(1, Math.abs(trail) / 10);
+        for (int i = taps; i > 0; i--) {
+            float t = (float) i / taps;
+            emit(new MotionVertices(consumer, packed, t * trail, opacity * blur * (1 - .6f * t) / taps));
+        }
+        emit(new MotionVertices(consumer, packed, 0, opacity * (taps == 0 ? 1 : 1 - .48f * blur)));
+    }
+
+    private void emit(VertexConsumer consumer) {
         for (int i = 0, size = members.size(); i < size; i++) {
             members.get(i).buildVertices(consumer);
         }

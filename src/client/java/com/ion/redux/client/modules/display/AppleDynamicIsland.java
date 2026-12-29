@@ -31,7 +31,7 @@ public class AppleDynamicIsland extends Module implements HudPreviewable {
     private float smoothHpRatio = 1.0F;
 
     public AppleDynamicIsland() {
-        super("DynamicIsland", "Dynamic Island в стиле Liquid Glass", Category.DISPLAY);
+        super("DynamicIsland", "Dynamic Island в стиле Liquid Glass", Category.INTERFACE);
         instance = this;
         setEnabled(true);
     }
@@ -129,7 +129,7 @@ public class AppleDynamicIsland extends Module implements HudPreviewable {
             cx += AppleGlass.ICON_BOX + AppleGlass.GAP_INNER;
         }
         if (time) {
-            AppleGlass.drawText(graphics, timeStr, cx, cy, AppleGlass.TEXT_BODY, AppleGlass.TEXT_PRIMARY);
+            AppleGlass.drawText(graphics, timeStr, cx, cy, AppleGlass.TEXT_BODY, AppleGlass.textPrimary());
         }
     }
 
@@ -137,9 +137,9 @@ public class AppleDynamicIsland extends Module implements HudPreviewable {
         float cx = x + AppleGlass.PAD_CARD;
         AppleGlass.drawIcon(graphics, Fonts.ICONS3, AppleGlass.ICON_HEART_PULSE, cx, cy, sync);
         AppleGlass.drawText(graphics, "Low HP", cx + AppleGlass.ICON_BOX + AppleGlass.GAP_INNER, cy,
-                AppleGlass.TEXT_BODY, AppleGlass.TEXT_PRIMARY);
+                AppleGlass.TEXT_BODY, AppleGlass.textPrimary());
         AppleGlass.drawTextRight(graphics, AppleGlass.formatHp(Math.max(0.0F, hp)) + " HP",
-                x + w - AppleGlass.PAD_CARD, cy, AppleGlass.TEXT_LABEL, AppleGlass.TEXT_SECONDARY);
+                x + w - AppleGlass.PAD_CARD, cy, AppleGlass.TEXT_LABEL, AppleGlass.textSecondary());
     }
 
     private void renderCombat(GuiGraphicsExtractor graphics, float x, float cy, float w, LivingEntity target, float dt, Color sync) {
@@ -150,7 +150,7 @@ public class AppleDynamicIsland extends Module implements HudPreviewable {
         float cx = x + AppleGlass.PAD_CARD;
         AppleGlass.drawIcon(graphics, Fonts.ICONS2, AppleGlass.ICON_SWORD, cx, cy, sync);
         AppleGlass.drawText(graphics, trimName(target.getName().getString(), 14),
-                cx + AppleGlass.ICON_BOX + AppleGlass.GAP_INNER, cy, AppleGlass.TEXT_BODY, AppleGlass.TEXT_PRIMARY);
+                cx + AppleGlass.ICON_BOX + AppleGlass.GAP_INNER, cy, AppleGlass.TEXT_BODY, AppleGlass.textPrimary());
 
         float barW = 28.0F;
         AppleGlass.drawProgressBar(graphics, x + w - AppleGlass.PAD_CARD - barW, cy - AppleGlass.BAR_HEIGHT * 0.5F,
@@ -193,7 +193,7 @@ public class AppleDynamicIsland extends Module implements HudPreviewable {
                 cx += AppleGlass.ICON_BOX + AppleGlass.GAP_INNER;
             }
             if (time) {
-                AppleGlass.drawText(graphics, timeStr, cx, cy, AppleGlass.TEXT_BODY, AppleGlass.TEXT_PRIMARY.multiplyAlpha(alpha));
+                AppleGlass.drawText(graphics, timeStr, cx, cy, AppleGlass.TEXT_BODY, AppleGlass.textPrimary().multiplyAlpha(alpha));
             }
         });
     }

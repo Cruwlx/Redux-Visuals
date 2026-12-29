@@ -10,6 +10,7 @@ import net.minecraft.resources.Identifier;
 public final class BlurPipelines {
     public static final float PADDING = 1.0F;
 
+    public static final RenderPipeline SCENE_COPY = fullscreen("scene_copy", "scene_copy", false, false);
     public static final RenderPipeline DOWNSAMPLE = fullscreen("downsample", "blur_down", false, false);
     public static final RenderPipeline UPSAMPLE = fullscreen("upsample", "blur_up", false, false);
     public static final RenderPipeline GAUSSIAN_HORIZONTAL = fullscreen("gaussian_h", "blur_separable", false, false);

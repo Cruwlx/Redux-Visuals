@@ -1,5 +1,7 @@
 package com.ion.redux.client.clickgui.settings;
 
+import com.ion.redux.client.modules.settings.TextSetting;
+import com.ion.redux.client.modules.settings.ActionSetting;
 import com.ion.redux.client.modules.settings.BooleanSetting;
 import com.ion.redux.client.modules.settings.ColorSetting;
 import com.ion.redux.client.modules.settings.GroupSetting;
@@ -14,6 +16,12 @@ public final class SettingComponentFactory {
     }
 
     public static @Nullable SettingComponent<?> create(Setting<?> setting) {
+        if (setting instanceof TextSetting text) {
+            return new TextSettingComponent(text);
+        }
+        if (setting instanceof ActionSetting action) {
+            return new EditorSettingComponent(action);
+        }
         if (setting instanceof BooleanSetting booleanSetting) {
             return new BooleanSettingComponent(booleanSetting);
         }

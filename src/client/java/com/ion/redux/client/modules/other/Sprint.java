@@ -15,7 +15,7 @@ public class Sprint extends Module {
     private final BooleanSetting inWater = addSetting(new BooleanSetting("В воде", true));
 
     public Sprint() {
-        super("Sprint", "Автоматический спринт (как ванильный Toggle Sprint)", Category.OTHER);
+        super("Sprint", "Автоматический спринт (как ванильный Toggle Sprint)", Category.PLAYER);
         instance = this;
     }
 

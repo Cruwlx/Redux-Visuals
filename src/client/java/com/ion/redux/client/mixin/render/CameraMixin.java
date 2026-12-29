@@ -1,5 +1,8 @@
 package com.ion.redux.client.mixin.render;
 
+import com.ion.redux.client.modules.other.FreeLook;
+import org.spongepowered.asm.mixin.injection.ModifyArgs;
+import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
 import com.ion.redux.client.modules.other.StaticFOV;
 import com.ion.redux.client.modules.other.Zoom;
 import com.ion.redux.client.modules.visuals.AspectRatio;
@@ -16,6 +19,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(Camera.class)
 public abstract class CameraMixin {
+    @ModifyArgs(method = "alignWithEntity", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/Camera;setRotation(FF)V"))
+    private void redux$freeLook(Args args) {
+        args.set(0, FreeLook.yaw(args.get(0)));
+        args.set(1, FreeLook.pitch(args.get(1)));
+    }
+
     @Shadow
     protected abstract void setupPerspective(float zNear, float zFar, float fov, float width, float height);
 

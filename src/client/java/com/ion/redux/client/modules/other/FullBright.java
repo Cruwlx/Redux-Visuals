@@ -33,7 +33,7 @@ public class FullBright extends Module {
     ));
 
     public FullBright() {
-        super("FullBright", "Повышает яркость мира (чисто клиентская гамма)", Category.OTHER);
+        super("FullBright", "Повышает яркость мира (чисто клиентская гамма)", Category.WORLD);
         instance = this;
     }
 

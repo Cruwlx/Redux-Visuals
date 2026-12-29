@@ -107,6 +107,33 @@ public final class SharedPostTargets {
         return kawaseOut;
     }
 
+    public static @Nullable TextureTarget captureLiquidGlassBlur(
+            RenderTarget mainTarget,
+            int levels
+    ) {
+        ensureTargets(mainTarget);
+        if (down1 == null || down2 == null || down3 == null || temp2 == null || kawaseOut == null) {
+            return null;
+        }
+        GpuSampler linear = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+        cachedWorldBlurLevel = 0;
+        cachedWorldBlurGauss = false;
+
+        fullscreenPass(BlurPipelines.DOWNSAMPLE, mainTarget.getColorTextureView(), down1, linear);
+        if (levels <= 1) {
+            return down1;
+        }
+        fullscreenPass(BlurPipelines.DOWNSAMPLE, down1.getColorTextureView(), down2, linear);
+        if (levels == 2) {
+            fullscreenPass(BlurPipelines.UPSAMPLE, down2.getColorTextureView(), kawaseOut, linear);
+            return kawaseOut;
+        }
+        fullscreenPass(BlurPipelines.DOWNSAMPLE, down2.getColorTextureView(), down3, linear);
+        fullscreenPass(BlurPipelines.UPSAMPLE, down3.getColorTextureView(), temp2, linear);
+        fullscreenPass(BlurPipelines.UPSAMPLE, temp2.getColorTextureView(), kawaseOut, linear);
+        return kawaseOut;
+    }
+
     public static @Nullable TextureTarget captureSilhouetteBloom(
             RenderTarget mainTarget,
             TextureTarget maskTarget,

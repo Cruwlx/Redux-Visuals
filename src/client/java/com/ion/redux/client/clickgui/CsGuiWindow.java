@@ -5,15 +5,14 @@ import com.ion.redux.client.clickgui.settings.ModeSettingComponent;
 import com.ion.redux.client.core.config.ConfigManager;
 import com.ion.redux.client.modules.Category;
 import com.ion.redux.client.modules.Module;
-import com.ion.redux.client.modules.ModuleRegister;
 import com.ion.redux.client.modules.display.AppleStyle;
+import com.ion.redux.client.render.blur.BlurType;
+import com.ion.redux.client.modules.ModuleRegister;
 import com.ion.redux.client.modules.settings.ColorSetting;
 import com.ion.redux.client.modules.settings.ModeSetting;
 import com.ion.redux.client.render.DisplayUtil;
 import com.ion.redux.client.render.Render2DUtils;
-import com.ion.redux.client.render.blur.BlurType;
 import com.ion.redux.client.render.color.Color;
-import com.ion.redux.client.render.glass.LiquidGlass;
 import com.ion.redux.client.render.head.PlayerHead;
 import com.ion.redux.client.render.text.TextAlign;
 import com.ion.redux.client.render.text.VerticalAlign;
@@ -107,9 +106,11 @@ public final class CsGuiWindow {
     }
 
     private enum SidebarTab {
-        EFFECTS(SidebarSection.MAIN, "Effects", "Визуальные эффекты мира", GuiIcons.SPARKLES, Category.EFFECTS),
-        DISPLAY(SidebarSection.MAIN, "Display", "Элементы интерфейса", GuiIcons.EYE, Category.DISPLAY),
-        OTHER(SidebarSection.MAIN, "Other", "Полезные разрешённые функции", GuiIcons.CUBE, Category.OTHER),
+        COMBAT(SidebarSection.MAIN, Category.COMBAT.title(), "Эффекты боя", GuiIcons.SPARKLES, Category.COMBAT),
+        PLAYER(SidebarSection.MAIN, Category.PLAYER.title(), "Камера, персонаж и анимации", GuiIcons.EYE, Category.PLAYER),
+        WORLD(SidebarSection.MAIN, Category.WORLD.title(), "Блоки и окружение", GuiIcons.CUBE, Category.WORLD),
+        INTERFACE(SidebarSection.MAIN, Category.INTERFACE.title(), "Элементы интерфейса", GuiIcons.STACK, Category.INTERFACE),
+        MISC(SidebarSection.MAIN, Category.MISC.title(), "Настройки клиента", GuiIcons.GEAR, Category.MISC),
         SCRIPTS(SidebarSection.OTHER, "Scripts", "Python-скрипты и свой рендер", GuiIcons.STACK, null),
         CONFIG(SidebarSection.OTHER, "Config", "Профили и автосохранение", GuiIcons.FOLDER, null),
         BINDS(SidebarSection.OTHER, "Binds", "Привязка клавиш", GuiIcons.KEYBOARD, null),
@@ -170,7 +171,7 @@ public final class CsGuiWindow {
     private final Map<String, Float> configSwitchAnim = new HashMap<>();
     private final Map<String, Float> configHoverAnim = new HashMap<>();
 
-    private SidebarTab activeTab = SidebarTab.EFFECTS;
+    private SidebarTab activeTab = SidebarTab.COMBAT;
     private @Nullable String prevTitle;
     private @Nullable String prevSubtitle;
     private float titleAnimProgress = 1.0F;
@@ -483,39 +484,21 @@ public final class CsGuiWindow {
         float rightX = x + sbW;
         float rightW = w - sbW;
 
-        float panelOpacity = GuiTheme.WINDOW_OPACITY;
-        Color blurTint = GuiTheme.WINDOW_COLOR;
+        float panelOpacity = GuiTheme.windowOpacity();
+        Color blurTint = GuiTheme.panel(222);
         Color sidebarTint = GuiTheme.SIDEBAR_COLOR;
         float sidebarOpacity = GuiTheme.SIDEBAR_OPACITY;
-        Color shadowClr = GuiTheme.SHADOW_COLOR;
-        float shadowAlpha = GuiTheme.SHADOW_OPACITY;
         Color accent = GuiTheme.accentColor().withAlpha(255);
 
-        if (panelOpacity > 0.01F || shadowAlpha > 0.01F) {
-            Render2DUtils.drawShadow(graphics, x, y, w, h, WINDOW_RADIUS, 14.0F, 0.0F, 0.0F, 4.0F,
-                    shadowClr.multiplyAlpha(panelOpacity * shadowAlpha));
-        }
         if (panelOpacity > 0.01F) {
-            if (AppleStyle.isNormal()) {
-                Render2DUtils.blur(x, y, w, h)
-                        .radius(WINDOW_RADIUS)
-                        .type(BlurType.KAWASE)
-                        .strength(4)
-                        .tint(blurTint)
-                        .alpha(panelOpacity)
-                        .render(graphics);
-            } else {
-                Color glassTl = Color.rgba(22, 24, 30, 128);
-                Color glassBr = Color.rgba(14, 15, 19, 148);
-                LiquidGlass.of(x, y, w, h)
-                        .radius(WINDOW_RADIUS)
-                        .style(LiquidGlass.Style.CARD)
-                        .strongFrost(true)
-                        .blurStrength(3)
-                        .gradient(glassTl, glassBr)
-                        .alpha(panelOpacity)
-                        .render(graphics);
-            }
+            int blur = AppleStyle.guiBlur();
+            Render2DUtils.blur(x, y, w, h)
+                    .radius(WINDOW_RADIUS)
+                    .type(BlurType.KAWASE)
+                    .strength(blur)
+                    .tint(blurTint)
+                    .alpha(panelOpacity)
+                    .render(graphics);
 
             Render2DUtils.rect(x, y, sbW, h)
                     .radius(WINDOW_RADIUS, 0.0F, 0.0F, WINDOW_RADIUS)
@@ -533,7 +516,7 @@ public final class CsGuiWindow {
         float bodyW = rightW - OUTER_PAD * 2.0F;
 
         if (activeTab == SidebarTab.SCRIPTS && ScriptManager.isBlockedByServer()) {
-            switchTab(SidebarTab.EFFECTS);
+            switchTab(SidebarTab.COMBAT);
         }
 
         String query = activeText(searchChars).trim().toLowerCase(Locale.ROOT);
@@ -1051,6 +1034,9 @@ public final class CsGuiWindow {
                                    float bodyX, float bodyTop, float clipTop, float bodyW, float bodyH,
                                    float mouseX, float mouseY, float dt) {
         int cols = bodyW >= 245.0F ? 2 : 1;
+        for (ModuleComponent component : list) {
+            component.updateExpansion(dt);
+        }
         float contentH = modulesContentHeight(list, cols);
         float maxScroll = Math.max(0.0F, contentH - bodyH);
 
@@ -2375,7 +2361,7 @@ public final class CsGuiWindow {
         return c3 * t * t * t - c1 * t * t;
     }
 
-    private static String formatKey(int keyCode) {
+    public static String formatKey(int keyCode) {
         if (keyCode == InputConstants.UNKNOWN.getValue() || keyCode <= 0) {
             return "None";
         }

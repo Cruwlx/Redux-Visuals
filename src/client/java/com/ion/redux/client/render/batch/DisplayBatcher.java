@@ -19,6 +19,16 @@ public final class DisplayBatcher {
     private static Matrix3x2f snapshot = new Matrix3x2f();
     private static @Nullable GuiGraphicsExtractor session;
 
+    private static float opacity = 1;
+    private static float trail;
+
+    public static void motion(float alpha, float pixels) {
+        if (opacity == alpha && pixels == trail) return;
+        flush();
+        opacity = alpha;
+        trail = pixels;
+    }
+
     private DisplayBatcher() {
     }
 
@@ -30,6 +40,8 @@ public final class DisplayBatcher {
     public static void end() {
         flush();
         session = null;
+        opacity = 1;
+        trail = 0;
     }
 
     public static boolean active() {
@@ -43,7 +55,7 @@ public final class DisplayBatcher {
         }
         for (int i = 0, size = PENDING.size(); i < size; i++) {
             BatchRenderState batch = PENDING.get(i);
-            batch.seal();
+            batch.seal(opacity, trail);
             active.guiRenderState.addGuiElement(batch);
         }
         PENDING.clear();

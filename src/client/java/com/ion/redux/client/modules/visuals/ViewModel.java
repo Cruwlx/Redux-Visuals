@@ -42,7 +42,7 @@ public class ViewModel extends Module {
     ));
 
     public ViewModel() {
-        super("ViewModel", "Настройка позиции, размера и поворота предметов в руках", Category.EFFECTS);
+        super("ViewModel", "Настройка позиции, размера и поворота предметов в руках", Category.PLAYER);
         instance = this;
     }
 

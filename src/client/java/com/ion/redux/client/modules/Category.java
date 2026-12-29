@@ -1,9 +1,11 @@
 package com.ion.redux.client.modules;
 
 public enum Category {
-    EFFECTS("Effects"),
-    DISPLAY("Display"),
-    OTHER("Other");
+    COMBAT("Combat"),
+    PLAYER("Player"),
+    WORLD("World"),
+    INTERFACE("Interface"),
+    MISC("Misc");
 
     private final String title;
 

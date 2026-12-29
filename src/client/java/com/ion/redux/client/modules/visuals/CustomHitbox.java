@@ -70,7 +70,7 @@ public class CustomHitbox extends Module {
     private final Vector3f scratchForward = new Vector3f();
 
     public CustomHitbox() {
-        super("Custom Hitbox", "Настройка заливки и обводки хитбоксов на F3 + B", Category.EFFECTS);
+        super("Custom Hitbox", "Настройка заливки и обводки хитбоксов на F3 + B", Category.COMBAT);
         instance = this;
     }
 

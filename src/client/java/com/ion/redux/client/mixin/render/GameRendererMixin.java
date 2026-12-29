@@ -2,11 +2,9 @@ package com.ion.redux.client.mixin.render;
 
 import com.ion.redux.client.modules.other.NoRender;
 import com.ion.redux.client.modules.visuals.AspectRatio;
-import com.ion.redux.client.render.DisplayUtil;
 import com.ion.redux.client.render.batch.DisplayBatcher;
 import com.ion.redux.client.render.blur.SharedPostTargets;
 import com.ion.redux.client.render.hand.HandChamsRenderer;
-import com.ion.redux.client.render.motion.MotionBlurRenderer;
 import com.ion.redux.client.render.slash.SwordSlashNeonRenderer;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -49,13 +47,6 @@ public abstract class GameRendererMixin {
     @Inject(method = "extract(Lnet/minecraft/client/DeltaTracker;Z)V", at = @At("HEAD"))
     private void redux$beginExtract(DeltaTracker deltaTracker, boolean advanceGameTime, CallbackInfo ci) {
         DisplayBatcher.recycle();
-    }
-
-    @Inject(method = "extract(Lnet/minecraft/client/DeltaTracker;Z)V", at = @At("TAIL"))
-    private void redux$extractDisplay(DeltaTracker deltaTracker, boolean advanceGameTime, CallbackInfo ci) {
-        if (minecraft.isGameLoadFinished()) {
-            DisplayUtil.render(minecraft, gameRenderState);
-        }
     }
 
     @Inject(
@@ -111,29 +102,6 @@ public abstract class GameRendererMixin {
         HandChamsRenderer.finishPass(mainRenderTarget, camera);
     }
 
-    @Inject(
-            method = "renderLevel()V",
-            at = @At(
-                    value = "INVOKE",
-                    target = "Lnet/minecraft/client/renderer/GameRenderer;render3dHud(Lnet/minecraft/client/renderer/state/level/CameraRenderState;Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/OptionsRenderState;Z)V"
-            )
-    )
-    private void redux$renderMotionBlurBeforeHand(CallbackInfo ci) {
-        MotionBlurRenderer.render(mainRenderTarget, gameRenderState.levelRenderState.cameraRenderState, false);
-    }
-
-    @Inject(
-            method = "render()V",
-            at = @At(
-                    value = "INVOKE",
-                    target = "Lnet/minecraft/client/renderer/GameRenderer;applyPostEffects()V",
-                    shift = At.Shift.AFTER
-            )
-    )
-    private void redux$renderMotionBlurAfterPost(CallbackInfo ci) {
-        MotionBlurRenderer.render(mainRenderTarget, gameRenderState.levelRenderState.cameraRenderState, true);
-    }
-
     @Redirect(
             method = "render3dHud(Lnet/minecraft/client/renderer/state/level/CameraRenderState;Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lnet/minecraft/client/renderer/state/OptionsRenderState;Z)V",
             at = @At(
@@ -149,7 +117,6 @@ public abstract class GameRendererMixin {
     private void redux$closeHandChams(CallbackInfo ci) {
         HandChamsRenderer.close();
         SwordSlashNeonRenderer.close();
-        MotionBlurRenderer.close();
         SharedPostTargets.close();
     }
 }

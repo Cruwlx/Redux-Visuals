@@ -18,7 +18,7 @@ public class UnfocusedFPS extends Module {
     ));
 
     public UnfocusedFPS() {
-        super("UnfocusedFPS", "Снижает FPS, когда окно игры не активно", Category.OTHER);
+        super("UnfocusedFPS", "Снижает FPS, когда окно игры не активно", Category.MISC);
         instance = this;
     }
 

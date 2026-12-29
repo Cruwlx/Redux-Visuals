@@ -1,5 +1,11 @@
 package com.ion.redux.client.mixin.render;
 
+import com.ion.redux.client.modules.visuals.BabyBoy;
+import com.ion.redux.client.modules.visuals.CustomModels;
+import net.minecraft.client.model.Model;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.texture.UvMapping;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import com.ion.redux.client.modules.other.NoRender;
 import com.ion.redux.client.modules.visuals.HitColor;
 import com.ion.redux.client.modules.visuals.HitEffect;
@@ -44,6 +50,7 @@ public abstract class LivingEntityRendererMixin {
             float partialTick,
             CallbackInfo ci
     ) {
+        state.scale *= BabyBoy.scale(entity);
         float progress;
         if (entity.hurtTime > 0) {
             float duration = Math.max(1.0F, entity.hurtDuration > 0 ? entity.hurtDuration : 10.0F);
@@ -65,6 +72,16 @@ public abstract class LivingEntityRendererMixin {
 
         if (entity instanceof Player && NoRender.shouldDisablePlayerFire()) {
             state.displayFireAnimation = false;
+        }
+    }
+
+    @Redirect(method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SubmitNodeCollector;submitModel(Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/rendertype/RenderType;IIILnet/minecraft/client/renderer/texture/UvMapping;I)V"))
+    private <S> void redux$customModel(SubmitNodeCollector collector, Model<? super S> model, S state,
+                                       PoseStack poses, RenderType type, int light, int overlay, int tint,
+                                       UvMapping uv, int outline) {
+        if (!CustomModels.submit(collector, state, poses, light, overlay, outline)) {
+            collector.submitModel(model, state, poses, type, light, overlay, tint, uv, outline);
         }
     }
 

@@ -1,9 +1,6 @@
 package com.ion.redux.client.mixin.render;
 
-import com.ion.redux.client.modules.display.AppleBossbar;
-import com.ion.redux.client.modules.display.AppleHotbar;
 import com.ion.redux.client.modules.display.ApplePotions;
-import com.ion.redux.client.modules.display.AppleScoreboard;
 import com.ion.redux.client.modules.display.CrossHair;
 import com.ion.redux.client.modules.other.NoRender;
 import net.minecraft.client.DeltaTracker;
@@ -34,7 +31,7 @@ public abstract class HudMixin {
             cancellable = true
     )
     private void redux$cancelScoreboard(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, CallbackInfo ci) {
-        if (NoRender.shouldDisableScoreboard() || AppleScoreboard.shouldHideVanilla()) {
+        if (NoRender.shouldDisableScoreboard()) {
             ci.cancel();
         }
     }
@@ -45,29 +42,7 @@ public abstract class HudMixin {
             cancellable = true
     )
     private void redux$cancelBossBar(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, CallbackInfo ci) {
-        if (NoRender.shouldDisableBossBar() || AppleBossbar.shouldHideVanilla()) {
-            ci.cancel();
-        }
-    }
-
-    @Inject(
-            method = "extractHotbarAndDecorations(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
-            at = @At("HEAD"),
-            cancellable = true
-    )
-    private void redux$cancelHotbar(GuiGraphicsExtractor graphics, DeltaTracker deltaTracker, CallbackInfo ci) {
-        if (AppleHotbar.shouldHideVanilla()) {
-            ci.cancel();
-        }
-    }
-
-    @Inject(
-            method = "extractSelectedItemName(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
-            at = @At("HEAD"),
-            cancellable = true
-    )
-    private void redux$cancelSelectedItemName(GuiGraphicsExtractor graphics, CallbackInfo ci) {
-        if (AppleHotbar.shouldHideVanilla()) {
+        if (NoRender.shouldDisableBossBar()) {
             ci.cancel();
         }
     }

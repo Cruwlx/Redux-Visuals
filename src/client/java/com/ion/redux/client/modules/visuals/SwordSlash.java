@@ -87,7 +87,7 @@ public class SwordSlash extends Module {
     private float lastInX, lastInY, lastInZ;
 
     public SwordSlash() {
-        super("SwordSlash", "Неоновый след за верхушкой меча по его текстуре", Category.EFFECTS);
+        super("SwordSlash", "Неоновый след за верхушкой меча по его текстуре", Category.PLAYER);
         instance = this;
     }
 

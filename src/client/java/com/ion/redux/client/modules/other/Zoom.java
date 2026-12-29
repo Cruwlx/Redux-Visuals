@@ -35,7 +35,7 @@ public class Zoom extends Module {
     private long lastUpdateNanos;
 
     public Zoom() {
-        super("Zoom", "Плавное приближение камеры (как в OptiFine)", Category.OTHER);
+        super("Zoom", "Плавное приближение камеры (как в OptiFine)", Category.MISC);
         instance = this;
     }
 

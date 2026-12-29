@@ -1,55 +1,95 @@
 package com.ion.redux.client.clickgui;
 
+import com.ion.redux.client.clickgui.settings.TextSettingComponent;
 import com.ion.redux.client.clickgui.settings.SettingComponent;
 import com.ion.redux.client.clickgui.settings.SettingComponentFactory;
-import com.ion.redux.client.modules.Category;
+import com.ion.redux.client.clickgui.settings.SettingUiHelper;
+import com.ion.redux.client.gui.DesignIcon;
+import com.ion.redux.client.gui.MenuTheme;
 import com.ion.redux.client.modules.Module;
 import com.ion.redux.client.modules.display.HudPreviewable;
 import com.ion.redux.client.modules.settings.Setting;
 import com.ion.redux.client.render.Render2DUtils;
 import com.ion.redux.client.render.color.Color;
-import com.ion.redux.client.render.text.VerticalAlign;
-import com.ion.redux.client.render.text.font.Fonts;
+import com.ion.redux.client.render.text.TextAlign;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 public final class ModuleComponent {
-    public static final float HEADER_HEIGHT = 32.0F;
-    private static final float PAD_X = 8.0F;
-    private static final float RADIUS = 6.0F;
+    public static final float HEADER_HEIGHT = 23.0F;
+    public static final float TITLE_SIZE = 7.0F;
+    static final float PAD_X = 6.0F;
+    static final float RADIUS = 5.5F;
+    static final DesignIcon ENABLED_ICON = DesignIcon.CHECK;
+    static final float ENABLED_ICON_SIZE = 6.5F;
+    private static final float ARROW_SIZE = 6.5F;
+    private static final float ARROW_GAP = 4.0F;
+    private static final float DIVIDER_H = 1.0F;
+    private static final float SETTINGS_TOP_PAD = 4.0F;
     private static final float SETTINGS_BOTTOM_PAD = 4.0F;
     private static final float PREVIEW_TOP_PAD = 3.0F;
     private static final float PREVIEW_BOTTOM_PAD = 4.0F;
     private static final float PREVIEW_RADIUS = 5.0F;
 
-    private static final float SWITCH_WIDTH = 21.0F;
-    private static final float SWITCH_HEIGHT = 9.0F;
-    private static final float KNOB_WIDTH = 9.6F;
-    private static final float KNOB_HEIGHT = 6.2F;
-    private static final float DESC_ICON_SIZE = 6.8F;
-
     private final Module module;
-    private final boolean alwaysExpanded;
     private final List<SettingComponent<?>> settingComponents = new ArrayList<>();
+    private final SettingUiHelper.ScrollState nameScroll = new SettingUiHelper.ScrollState();
     private float toggleProgress;
+    private float hoverProgress;
+    private static final float EXPAND_DURATION = 0.30F;
+    private static final float SETTING_DURATION = 0.18F;
+    private static final float SETTING_STAGGER = 0.04F;
+
+    private float expandTime;
     private float expandProgress;
-    private float descScrollTimer;
-    private float descScrollOffset;
+
+    private float layoutTime = EXPAND_DURATION;
+    private float layoutStart;
+
+    void updateExpansion(float dt) {
+        expandTime = Math.clamp(expandTime + (expanded ? dt : -dt), 0.0F, EXPAND_DURATION);
+        layoutTime = Math.min(EXPAND_DURATION, layoutTime + dt);
+        float eased = GuiTheme.easeOut(layoutTime / EXPAND_DURATION);
+        float target = expanded ? 1.0F : 0.0F;
+        expandProgress = layoutStart + (target - layoutStart) * eased;
+    }
+
+    void openSettings() {
+        if (!expanded) toggleSettings();
+    }
+
+    void toggleModule() {
+        module.toggle();
+        GuiSounds.moduleToggle(module.isEnabled());
+    }
+
+    private void toggleSettings() {
+        expanded = !expanded;
+        layoutStart = expandProgress;
+        layoutTime = 0.0F;
+        GuiSounds.settingsToggle(expanded);
+    }
+
+    private float settingProgress(int order) {
+        float delay = Math.min(order * SETTING_STAGGER, EXPAND_DURATION - SETTING_DURATION);
+        if (!expanded) {
+            return Math.min(expandTime / EXPAND_DURATION, GuiTheme.easeOut(
+                    Math.clamp((expandTime - delay) / SETTING_DURATION, 0.0F, 1.0F)));
+        }
+        return GuiTheme.easeOut(Math.clamp((expandTime - delay) / SETTING_DURATION, 0.0F, 1.0F));
+    }
+
     private boolean expanded;
+    private TextSettingComponent textInput;
     private float x;
     private float y;
     private float width;
 
     public ModuleComponent(Module module) {
         this.module = module;
-        this.alwaysExpanded = module.category() == Category.DISPLAY;
         this.toggleProgress = module.isEnabled() ? 1.0F : 0.0F;
-        if (this.alwaysExpanded) {
-            this.expanded = true;
-            this.expandProgress = 1.0F;
-        }
         for (Setting<?> setting : module.settings()) {
             SettingComponent<?> component = SettingComponentFactory.create(setting);
             if (component != null) {
@@ -63,15 +103,14 @@ public final class ModuleComponent {
     }
 
     public float height() {
-        boolean hasPreview = module instanceof HudPreviewable;
-        if ((!hasPreview && settingComponents.isEmpty()) || expandProgress <= 0.001F) {
+        if (expandProgress <= 0.001F) {
             return HEADER_HEIGHT;
         }
         return HEADER_HEIGHT + settingsTotalHeight() * expandProgress;
     }
 
     private float settingsTotalHeight() {
-        float sum = SETTINGS_BOTTOM_PAD;
+        float sum = SETTINGS_TOP_PAD + SETTINGS_BOTTOM_PAD;
         if (module instanceof HudPreviewable previewable) {
             sum += PREVIEW_TOP_PAD + previewable.previewHeight() + PREVIEW_BOTTOM_PAD;
         }
@@ -87,6 +126,16 @@ public final class ModuleComponent {
 
     public void render(GuiGraphicsExtractor graphics, float x, float y, float width,
                        float mouseX, float mouseY, float cardAlpha, float dt) {
+        renderCard(graphics, x, y, width, mouseX, mouseY, cardAlpha, dt, true);
+    }
+
+    void renderSearchResult(GuiGraphicsExtractor graphics, float x, float y, float width,
+                            float mouseX, float mouseY, float alpha, float dt) {
+        renderCard(graphics, x, y, width, mouseX, mouseY, alpha, dt, false);
+    }
+
+    private void renderCard(GuiGraphicsExtractor graphics, float x, float y, float width,
+                            float mouseX, float mouseY, float cardAlpha, float dt, boolean showSettings) {
         this.x = x;
         this.y = y;
         this.width = width;
@@ -94,151 +143,89 @@ public final class ModuleComponent {
         boolean headerHovered = isHeaderHovered(mouseX, mouseY);
         float speed = Math.min(1.0F, dt * 14.0F);
         toggleProgress += ((module.isEnabled() ? 1.0F : 0.0F) - toggleProgress) * speed;
-        if (alwaysExpanded) {
-            expanded = true;
-            expandProgress = 1.0F;
-        } else {
-            expandProgress += ((expanded ? 1.0F : 0.0F) - expandProgress) * speed;
-        }
-
-        if (!headerHovered) {
-            descScrollTimer = 0.0F;
-        }
 
         if (cardAlpha <= 0.01F) {
             return;
         }
 
-        float totalHeight = height();
-        float masterAlpha = GuiTheme.MODULE_OPACITY * cardAlpha;
-        Color cardOff = GuiTheme.MODULE_OFF_COLOR.multiplyAlpha(GuiTheme.MODULE_OFF_OPACITY * masterAlpha);
-        Color cardOn = GuiTheme.MODULE_ON_COLOR.multiplyAlpha(GuiTheme.MODULE_ON_OPACITY * masterAlpha);
-        Color bg = cardOff.lerp(cardOn, toggleProgress);
+        float totalHeight = showSettings ? height() : HEADER_HEIGHT;
+        float masterAlpha = cardAlpha;
+        hoverProgress = GuiTheme.updateHover(hoverProgress, headerHovered, dt);
+        Color surface = GuiTheme.surfaceRow(false).lerp(GuiTheme.surfaceRow(true), hoverProgress);
+        Render2DUtils.drawRoundedRect(graphics, x, y, width, totalHeight, RADIUS, surface.multiplyAlpha(cardAlpha * GuiTheme.windowOpacity()));
+        float cy = y + HEADER_HEIGHT / 2;
+        Color disabledGray = GuiTheme.textSecondary();
+        Color ink = disabledGray.lerp(GuiTheme.accentOnSurface(), toggleProgress).multiplyAlpha(cardAlpha);
 
-        Render2DUtils.drawRoundedRect(graphics, x, y, width, totalHeight, RADIUS, bg);
+        float arrowCenterX = x + width - PAD_X - ARROW_SIZE * 0.5F;
+        float maxNameW = Math.max(10.0F, (arrowCenterX - ARROW_SIZE * 0.5F - ARROW_GAP) - (x + PAD_X));
+        float nameX = x + PAD_X;
+        if (module.isEnabled()) {
+            ENABLED_ICON.draw(graphics, nameX + ENABLED_ICON_SIZE / 2, cy, ENABLED_ICON_SIZE, ink);
+            float iconSpace = ENABLED_ICON_SIZE + MenuTheme.SPACE_1;
+            nameX += iconSpace;
+            maxNameW = Math.max(0, maxNameW - iconSpace);
+        }
+        nameScroll.draw(graphics, module.name(), nameX, y, maxNameW, HEADER_HEIGHT, cy, TITLE_SIZE, ink, TextAlign.LEFT, dt);
+        DesignIcon.ARROW.draw(graphics, arrowCenterX, cy, ARROW_SIZE, ink, showSettings && expanded);
+        if (!showSettings) return;
 
-        if (expandProgress > 0.02F) {
-            Render2DUtils.rect(x, y, width, HEADER_HEIGHT)
-                    .radius(RADIUS, RADIUS, 0.0F, 0.0F)
-                    .color(GuiTheme.MODULE_HEADER_COLOR.multiplyAlpha(expandProgress * masterAlpha * GuiTheme.MODULE_HEADER_OPACITY))
-                    .render(graphics);
+        if (expandProgress > 0.08F) {
+            float dividerAlpha = Math.clamp((expandProgress - 0.08F) / 0.45F, 0.0F, 1.0F) * masterAlpha;
+            Render2DUtils.drawRoundedRect(
+                    graphics,
+                    x + PAD_X, y + HEADER_HEIGHT,
+                    Math.max(0.0F, width - PAD_X * 2.0F), DIVIDER_H, 0.5F,
+                    GuiTheme.textMuted().multiplyAlpha(0.35F * dividerAlpha)
+            );
         }
 
-        float topRowY = y + 10.5F;
-        Color titleColor = GuiTheme.MODULE_TEXT_OFF_COLOR.lerp(GuiTheme.MODULE_TEXT_ON_COLOR, toggleProgress)
-                .multiplyAlpha(masterAlpha);
-        Render2DUtils.text(Fonts.MEDIUM, module.name(), x + PAD_X, topRowY, 8.0F)
-                .verticalAlign(VerticalAlign.MIDDLE)
-                .color(titleColor)
-                .render(graphics);
+        int clipTop = (int) Math.ceil(y + HEADER_HEIGHT);
+        int clipBottom = (int) Math.floor(y + totalHeight);
+        if (clipBottom <= clipTop) return;
 
-        float switchX = x + width - PAD_X - SWITCH_WIDTH;
-        float switchY = y + (HEADER_HEIGHT - SWITCH_HEIGHT) * 0.5F;
-        float swAlpha = GuiTheme.SWITCH_OPACITY * masterAlpha;
-        Color switchTrack = GuiTheme.SWITCH_OFF_COLOR.lerp(GuiTheme.switchOnColor(), toggleProgress).multiplyAlpha(swAlpha);
-        Render2DUtils.drawRoundedRect(graphics, switchX, switchY, SWITCH_WIDTH, SWITCH_HEIGHT,
-                SWITCH_HEIGHT * 0.5F, switchTrack);
-
-        float knobMargin = (SWITCH_HEIGHT - KNOB_HEIGHT) * 0.5F;
-        float knobTravel = SWITCH_WIDTH - knobMargin * 2.0F - KNOB_WIDTH;
-        float knobX = switchX + knobMargin + knobTravel * toggleProgress;
-        float knobY = switchY + knobMargin;
-        float kbAlpha = GuiTheme.KNOB_OPACITY * masterAlpha;
-        Color knobColor = GuiTheme.KNOB_OFF_COLOR.lerp(GuiTheme.KNOB_ON_COLOR, toggleProgress).multiplyAlpha(kbAlpha);
-        Render2DUtils.drawRoundedRect(graphics, knobX, knobY, KNOB_WIDTH, KNOB_HEIGHT, KNOB_HEIGHT * 0.5F, knobColor);
-
-        float descRowY = y + 22.5F;
-        float dAlpha = GuiTheme.DESCRIPTION_OPACITY * masterAlpha;
-        Color descColor = GuiTheme.DESCRIPTION_COLOR.multiplyAlpha(dAlpha);
-
-        float descIconX = x + PAD_X + DESC_ICON_SIZE * 0.5F;
-        GuiIcons.drawIcon(graphics, GuiIcons.PLAY, descIconX, descRowY, DESC_ICON_SIZE, descColor);
-
-        float descTextX = x + PAD_X + DESC_ICON_SIZE + 4.0F;
-        float descClipRight = switchX - 6.0F;
-        float availableDescWidth = Math.max(10.0F, descClipRight - descTextX);
-        float fullDescWidth = Fonts.MEDIUM.width(module.description(), 6.8F);
-        float overflow = Math.max(0.0F, fullDescWidth - availableDescWidth);
-
-        float targetScroll = 0.0F;
-        if (headerHovered && overflow > 1.0F) {
-            descScrollTimer += dt;
-            float travelTime = Math.max(0.65F, overflow / 24.0F);
-            float pauseStart = 0.35F;
-            float pauseEnd = 0.55F;
-            float cycle = pauseStart + travelTime + pauseEnd + travelTime;
-            float t = descScrollTimer % cycle;
-            if (t <= pauseStart) {
-                targetScroll = 0.0F;
-            } else if (t <= pauseStart + travelTime) {
-                float p = (t - pauseStart) / travelTime;
-                targetScroll = overflow * smoothStep(p);
-            } else if (t <= pauseStart + travelTime + pauseEnd) {
-                targetScroll = overflow;
-            } else {
-                float p = (t - pauseStart - travelTime - pauseEnd) / travelTime;
-                targetScroll = overflow * (1.0F - smoothStep(p));
-            }
-        }
-        descScrollOffset += (targetScroll - descScrollOffset) * Math.min(1.0F, dt * 12.0F);
-        if (!headerHovered && descScrollOffset < 0.05F) {
-            descScrollOffset = 0.0F;
-        }
-
-        int dx0 = (int) Math.floor(descTextX);
-        int dy0 = (int) Math.floor(y + 15.0F);
-        int dx1 = (int) Math.ceil(descClipRight);
-        int dy1 = (int) Math.ceil(y + HEADER_HEIGHT);
-        if (dx1 > dx0 && dy1 > dy0) {
-            graphics.enableScissor(dx0, dy0, dx1, dy1);
-            try {
-                Render2DUtils.text(Fonts.MEDIUM, module.description(), descTextX - descScrollOffset, descRowY, 6.8F)
-                        .verticalAlign(VerticalAlign.MIDDLE)
-                        .color(descColor)
-                        .render(graphics);
-            } finally {
-                graphics.disableScissor();
-            }
-        }
-
-        boolean hasPreview = module instanceof HudPreviewable;
-        if ((hasPreview || !settingComponents.isEmpty()) && expandProgress > 0.2F) {
-            float settingsAlpha = Math.clamp((expandProgress - 0.2F) / 0.8F, 0.0F, 1.0F)
-                    * Math.max(0.35F, masterAlpha);
-
-            float sy = y + HEADER_HEIGHT + 2.0F;
+        boolean settingsReady = expanded && expandTime >= EXPAND_DURATION;
+        float settingsMouseX = settingsReady ? mouseX : -1000;
+        float settingsMouseY = settingsReady ? mouseY : -1000;
+        float sy = y + HEADER_HEIGHT + SETTINGS_TOP_PAD;
+        int order = 0;
+        graphics.enableScissor((int) Math.floor(x), clipTop, (int) Math.ceil(x + width), clipBottom);
+        try {
             if (module instanceof HudPreviewable previewable) {
+                float progress = settingProgress(order++);
                 float previewH = previewable.previewHeight();
-                float previewX = x + PAD_X;
-                float previewY = sy + PREVIEW_TOP_PAD;
-                float previewW = Math.max(10.0F, width - PAD_X * 2.0F);
-                if (previewY + previewH <= y + totalHeight + 1.0F) {
-                    renderPreviewBox(graphics, previewable, previewX, previewY, previewW, previewH, settingsAlpha, dt);
+                if (progress > 0) {
+                    renderPreviewBox(graphics, previewable, x + PAD_X,
+                            sy + PREVIEW_TOP_PAD + MenuTheme.SPACE_2 * (1 - progress),
+                            Math.max(10.0F, width - PAD_X * 2.0F), previewH, progress * cardAlpha, dt);
                 }
                 sy += PREVIEW_TOP_PAD + previewH + PREVIEW_BOTTOM_PAD;
             }
 
-            for (int i = 0; i < settingComponents.size(); i++) {
-                SettingComponent<?> component = settingComponents.get(i);
-                if (!component.setting().isVisible()) {
-                    continue;
-                }
-                if (sy + component.height() <= y + totalHeight + 1.0F) {
-                    component.render(graphics, x, sy, width, mouseX, mouseY, settingsAlpha, dt);
+            for (SettingComponent<?> component : settingComponents) {
+                if (!component.setting().isVisible()) continue;
+                float progress = settingProgress(order++);
+                if (progress > 0 && sy < clipBottom) {
+                    component.render(graphics, x, sy + MenuTheme.SPACE_2 * (1 - progress), width,
+                            settingsMouseX, settingsMouseY, progress * cardAlpha, dt);
                 }
                 sy += component.height();
             }
+        } finally {
+            graphics.disableScissor();
         }
     }
 
     private void renderPreviewBox(GuiGraphicsExtractor graphics, HudPreviewable previewable,
                                   float px, float py, float pw, float ph, float alpha, float dt) {
         Color accent = GuiTheme.accentColor();
-        Color bgTop = Color.rgba(10, 12, 18, 136).multiplyAlpha(alpha);
-        Color bgBot = Color.rgba(14, 18, 28, 152).lerp(accent.withAlpha(152), 0.10F).multiplyAlpha(alpha);
+        boolean light = GuiTheme.isLight();
+        Color bgTop = (light ? Color.rgba(222, 226, 234, 210) : Color.rgba(10, 12, 18, 136)).multiplyAlpha(alpha);
+        Color bgBot = (light ? Color.rgba(212, 217, 228, 220) : Color.rgba(14, 18, 28, 152))
+                .lerp(accent.withAlpha(light ? 220 : 152), 0.10F).multiplyAlpha(alpha);
         Render2DUtils.drawRoundedRectVertical(graphics, px, py, pw, ph, PREVIEW_RADIUS, bgTop, bgBot);
         Render2DUtils.drawRoundedOutline(graphics, px, py, pw, ph, PREVIEW_RADIUS, 0.5F,
-                Color.rgba(255, 255, 255, 18).multiplyAlpha(alpha));
+                GuiTheme.hairline().multiplyAlpha(alpha));
 
         int sx0 = (int) Math.floor(px);
         int sy0 = (int) Math.floor(py);
@@ -248,16 +235,16 @@ public final class ModuleComponent {
             graphics.enableScissor(sx0, sy0, sx1, sy1);
             try {
                 // Subtle dot-grid backdrop so glass refraction and blur read clearly
-                Color dotClr = Color.rgba(255, 255, 255, 14).multiplyAlpha(alpha);
+                Color dotClr = (light ? Color.rgba(0, 0, 0, 18) : Color.rgba(255, 255, 255, 14)).multiplyAlpha(alpha);
                 for (float gx = px + 8.0F; gx < px + pw - 4.0F; gx += 12.0F) {
                     for (float gy = py + 8.0F; gy < py + ph - 4.0F; gy += 12.0F) {
                         Render2DUtils.drawCircle(graphics, gx, gy, 0.65F, dotClr);
                     }
                 }
                 Render2DUtils.drawCircle(graphics, px + pw * 0.22F, py + ph * 0.35F, Math.min(pw, ph) * 0.36F,
-                        accent.withAlpha(22).multiplyAlpha(alpha));
+                        accent.withAlpha(light ? 36 : 22).multiplyAlpha(alpha));
                 Render2DUtils.drawCircle(graphics, px + pw * 0.78F, py + ph * 0.70F, Math.min(pw, ph) * 0.30F,
-                        GuiTheme.secondaryColor().withAlpha(16).multiplyAlpha(alpha));
+                        GuiTheme.secondaryColor().withAlpha(light ? 26 : 16).multiplyAlpha(alpha));
 
                 previewable.renderPreview(graphics, px, py, pw, ph, alpha, dt);
             } finally {
@@ -266,35 +253,44 @@ public final class ModuleComponent {
         }
     }
 
-    private static float smoothStep(float t) {
-        float x = Math.clamp(t, 0.0F, 1.0F);
-        return x * x * (3.0F - 2.0F * x);
-    }
-
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (isHeaderHovered(mouseX, mouseY)) {
+            float arrowLeft = x + width - PAD_X - ARROW_SIZE - 4.0F;
             if (button == InputConstants.MOUSE_BUTTON_LEFT) {
-                module.toggle();
-                GuiSounds.moduleToggle(module.isEnabled());
+                if (mouseX < arrowLeft) {
+                    toggleModule();
+                    return true;
+                }
+                toggleSettings();
                 return true;
             }
-            if (button == InputConstants.MOUSE_BUTTON_RIGHT && !alwaysExpanded
-                    && (!settingComponents.isEmpty() || module instanceof HudPreviewable)) {
-                expanded = !expanded;
-                GuiSounds.settingsToggle(expanded);
+            if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
+                toggleSettings();
                 return true;
             }
             return false;
         }
-        if (expanded && isInsideBody(mouseX, mouseY)) {
+        if (expanded && expandTime >= EXPAND_DURATION && isInsideBody(mouseX, mouseY)) {
             for (int i = 0; i < settingComponents.size(); i++) {
                 SettingComponent<?> component = settingComponents.get(i);
                 if (component.setting().isVisible() && component.mouseClicked(mouseX, mouseY, button)) {
+                    if (component instanceof TextSettingComponent input) textInput = input;
                     return true;
                 }
             }
         }
         return false;
+    }
+
+    TextSettingComponent textInput() {
+        return textInput;
+    }
+
+    void clearTextFocus() {
+        if (textInput != null) {
+            textInput.blur();
+            textInput = null;
+        }
     }
 
     public void mouseDragged(double mouseX, double mouseY) {
@@ -318,7 +314,7 @@ public final class ModuleComponent {
         return isHeaderHovered(mouseX, mouseY) || (expanded && isInsideBody(mouseX, mouseY));
     }
 
-    private boolean isHeaderHovered(double mouseX, double mouseY) {
+    boolean isHeaderHovered(double mouseX, double mouseY) {
         return mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + HEADER_HEIGHT;
     }
 

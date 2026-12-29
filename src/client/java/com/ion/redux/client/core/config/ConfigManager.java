@@ -1,5 +1,6 @@
 package com.ion.redux.client.core.config;
 
+import com.ion.redux.client.modules.settings.TextSetting;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -179,6 +180,8 @@ public final class ConfigManager {
                 }
                 JsonObject modObj = modulesJson.getAsJsonObject(module.name());
 
+                module.setHoldBind(modObj.has("holdBind") && modObj.get("holdBind").isJsonPrimitive()
+                        && modObj.get("holdBind").getAsBoolean());
                 if (modObj.has("keyCode") && modObj.get("keyCode").isJsonPrimitive()) {
                     module.setKeyCode(modObj.get("keyCode").getAsInt());
                 }
@@ -194,6 +197,8 @@ public final class ConfigManager {
                             bool.set(val.getAsBoolean());
                         } else if (setting instanceof SliderSetting slider && val.isJsonPrimitive()) {
                             slider.set(val.getAsFloat());
+                        } else if (setting instanceof TextSetting text && val.isJsonPrimitive() && val.getAsJsonPrimitive().isString()) {
+                            text.set(val.getAsString());
                         } else if (setting instanceof ModeSetting mode && val.isJsonPrimitive()) {
                             mode.set(val.getAsString());
                         } else if (setting instanceof MultiModeSetting multi && val.isJsonArray()) {
@@ -318,6 +323,7 @@ public final class ConfigManager {
         for (Module module : ModuleRegister.getModules()) {
             JsonObject modObj = new JsonObject();
             modObj.addProperty("enabled", module.isConfigEnabled());
+            modObj.addProperty("holdBind", module.holdBind());
             modObj.addProperty("keyCode", module.keyCode());
 
             JsonObject settingsObj = new JsonObject();
@@ -326,6 +332,8 @@ public final class ConfigManager {
                     settingsObj.addProperty(setting.name(), bool.isEnabled());
                 } else if (setting instanceof SliderSetting slider) {
                     settingsObj.addProperty(setting.name(), slider.floatValue());
+                } else if (setting instanceof TextSetting text) {
+                    settingsObj.addProperty(setting.name(), text.get());
                 } else if (setting instanceof ModeSetting mode) {
                     settingsObj.addProperty(setting.name(), mode.get());
                 } else if (setting instanceof MultiModeSetting multi) {

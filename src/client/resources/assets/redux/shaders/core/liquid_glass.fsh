@@ -56,8 +56,7 @@ void main() {
     float aa = max(fwidth(d), 0.001);
 
     float fillCoverage = clamp(0.5 - d / aa, 0.0, 1.0);
-    float outerRimCoverage = clamp(1.0 - abs(d - 0.15) / max(aa * 1.15, 0.45), 0.0, 1.0);
-    float a = max(fillCoverage, outerRimCoverage * 0.22) * glassOpacity();
+    float a = fillCoverage * glassOpacity();
     if (a <= 0.002) {
         discard;
     }
@@ -74,10 +73,6 @@ void main() {
     float dispPx;
     float satBoost;
     float bgLift;
-    float specularPower;
-    float sheenStrength;
-    float rimIntensity;
-    float innerGlowWidth;
 
     if (style == 0) {
         meniscusWidth = min(max(r * 0.90, 6.0), minDim * 0.95);
@@ -85,40 +80,24 @@ void main() {
         dispPx = frosted ? 1.5 : 2.3;
         satBoost = 1.14;
         bgLift = 0.025;
-        specularPower = 3.4;
-        sheenStrength = 0.11;
-        rimIntensity = 0.62;
-        innerGlowWidth = 5.0;
     } else if (style == 1) {
         meniscusWidth = min(max(r * 0.85, 8.0), min(minDim * 0.62, 15.0));
         refractPx = frosted ? 13.0 : 18.0;
         dispPx = frosted ? 1.4 : 2.0;
         satBoost = 1.12;
         bgLift = 0.015;
-        specularPower = 3.0;
-        sheenStrength = 0.09;
-        rimIntensity = 0.56;
-        innerGlowWidth = 6.5;
     } else if (style == 2) {
         meniscusWidth = min(max(r * 0.92, 5.0), minDim);
         refractPx = 11.0;
         dispPx = 1.6;
         satBoost = 1.18;
-        bgLift = 0.05;
-        specularPower = 3.2;
-        sheenStrength = 0.15;
-        rimIntensity = 0.70;
-        innerGlowWidth = 5.5;
+        bgLift = 0.03;
     } else {
         meniscusWidth = min(max(r * 0.92, 6.5), minDim * 0.95);
         refractPx = frosted ? 13.0 : 17.5;
         dispPx = frosted ? 1.6 : 2.4;
         satBoost = 1.15;
         bgLift = 0.02;
-        specularPower = 3.5;
-        sheenStrength = 0.11;
-        rimIntensity = 0.64;
-        innerGlowWidth = 5.5;
     }
 
     float u = clamp(edgeDist / max(meniscusWidth, 1.0), 0.0, 1.0);
@@ -127,7 +106,11 @@ void main() {
     float domeFactor = (1.0 - u) * 0.12 + meniscus * 0.88;
 
     vec2 texSize = vec2(textureSize(Sampler0, 0));
+#ifdef SHARP_REFRACTION
+    vec2 screenSize = texSize;
+#else
     vec2 screenSize = texSize * 2.0;
+#endif
     vec2 baseUv = gl_FragCoord.xy / screenSize;
 
     vec2 bendOffset = (-uvNormal * (meniscus * refractPx) + centerPull * (1.4 * domeFactor)) / screenSize;
@@ -143,6 +126,11 @@ void main() {
         texture(Sampler0, uvB).b
     );
 
+#ifdef SHARP_REFRACTION
+    vec3 glass = mix(refracted, vertexColor.rgb, vertexColor.a);
+    float rim = (1.0 - smoothstep(0.0, 2.0, max(-d, 0.0))) * 0.16;
+    fragColor = vec4(mix(glass, vec3(1.0), rim), a);
+#else
     vec2 micro = 1.15 / screenSize;
     vec3 tap = (
         texture(Sampler0, clamp(uvG + vec2(micro.x, micro.y), vec2(0.002), vec2(0.998))).rgb +
@@ -154,37 +142,15 @@ void main() {
 
     vec3 bg = boostVibrancy(refracted, satBoost, bgLift);
     float bgLuma = dot(bg, vec3(0.2126, 0.7152, 0.0722));
-    float adaptiveDarken = smoothstep(0.42, 0.90, bgLuma) * 0.30;
+    float tintLuma = dot(vertexColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+    float adaptiveDarken = smoothstep(0.42, 0.90, bgLuma) * 0.30 * (1.0 - smoothstep(0.45, 0.75, tintLuma));
     bg *= (1.0 - adaptiveDarken);
 
     vec3 col = mix(bg, vertexColor.rgb, vertexColor.a);
-    if (style == 2) {
-        col += vec3(1.0) * (0.045 * (1.0 - u) + 0.02);
-    }
-
-    vec2 lightDir = normalize(vec2(-0.52, -0.85));
-    float ndl = dot(n, lightDir);
-    float primaryDir = pow(clamp(ndl * 0.5 + 0.5, 0.0001, 1.0), specularPower);
-    float secondaryDir = pow(clamp((-ndl) * 0.5 + 0.5, 0.0001, 1.0), specularPower + 0.5);
-
-    float yNorm = clamp((localPos.y + halfSize.y) / max(halfSize.y * 2.0, 1.0), 0.0, 1.0);
-    float topDome = pow(max(1.0 - yNorm, 0.0001), 2.9) * (0.5 + 0.5 * fillCoverage);
-    col += vec3(1.0) * (topDome * sheenStrength);
-
-    float innerGlow = pow(max(1.0 - clamp(edgeDist / innerGlowWidth, 0.0, 1.0), 0.0001), 2.5) * fillCoverage;
-    col += vec3(1.0) * innerGlow * 0.10 * (0.35 + 0.65 * (primaryDir + secondaryDir * 0.5));
-
-    float bevelMask = (1.0 - smoothstep(0.0, 1.0, edgeDist)) * fillCoverage;
-    float subBevelMask = (1.0 - smoothstep(0.4, 1.9, edgeDist)) * fillCoverage;
-    float rimSpec = (0.14 + 0.86 * primaryDir + 0.38 * secondaryDir) * rimIntensity;
-    col += vec3(0.96, 0.97, 1.0) * bevelMask * rimSpec * 0.58;
-    col += vec3(1.0) * subBevelMask * (primaryDir * 0.12 + secondaryDir * 0.06);
-
-    float outerAlpha = outerRimCoverage * 0.14 * (0.45 + 0.55 * primaryDir);
-    col = mix(col, vec3(0.95, 0.96, 0.99), clamp(outerAlpha * (1.0 - fillCoverage * 0.6), 0.0, 1.0));
 
     float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
     col = clamp(col + dither / 255.0, 0.0, 1.0);
 
     fragColor = vec4(col, a);
+#endif
 }

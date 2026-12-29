@@ -2,6 +2,7 @@ package com.ion.redux.client.modules.display;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.ion.redux.client.clickgui.GuiTheme;
 import com.ion.redux.client.core.config.ConfigManager;
 import com.ion.redux.client.render.DisplayUtil;
 import com.ion.redux.client.render.Render2DUtils;
@@ -147,6 +148,7 @@ public final class HudDragManager {
             e.liftProgress = AppleGlass.lerp(e.liftProgress, isDrag ? 1.0F : 0.0F, 14.0F, dt);
             e.hoverProgress = AppleGlass.lerp(e.hoverProgress, (isHover || isDrag) ? 1.0F : 0.0F, 14.0F, dt);
 
+
             float targetTilt = isDrag ? Math.clamp(e.velX * 0.00014F, -0.045F, 0.045F) : 0.0F;
             e.tiltRad = AppleGlass.lerp(e.tiltRad, targetTilt, 16.0F, dt);
         }
@@ -175,13 +177,6 @@ public final class HudDragManager {
             return false;
         }
 
-        if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
-            picked.hasCustomPos = false;
-            picked.x = picked.defaultX;
-            picked.y = picked.defaultY;
-            ConfigManager.markDirty();
-            return true;
-        }
         if (button == InputConstants.MOUSE_BUTTON_LEFT) {
             leftHeld = true;
             dragging = picked;
@@ -237,7 +232,8 @@ public final class HudDragManager {
         if (e.liftProgress > 0.004F || Math.abs(e.tiltRad) > 0.0005F) {
             float cx = drawX + width * 0.5F;
             float cy = drawY + height * 0.5F;
-            float scale = 1.0F + e.liftProgress * 0.028F;
+            float hudScale = AppleGlass.hudScale();
+            float scale = 1.0F + e.liftProgress * 0.02F;
             graphics.pose().pushMatrix();
             graphics.pose().translate(cx, cy);
             if (Math.abs(e.tiltRad) > 0.0005F) {
@@ -248,10 +244,10 @@ public final class HudDragManager {
             pushedMatrix = true;
 
             if (e.liftProgress > 0.01F) {
-                Render2DUtils.shadow(drawX, drawY + 4.0F * e.liftProgress, width, height)
+                Render2DUtils.shadow(drawX, drawY + 2.0F * hudScale * e.liftProgress, width, height)
                         .radius(radius)
-                        .blur(14.0F)
-                        .color(Color.rgba(0, 0, 0, Math.round(92.0F * e.liftProgress)))
+                        .blur(8.0F * hudScale)
+                        .color(Color.rgba(0, 0, 0, Math.round(78.0F * e.liftProgress)))
                         .render(graphics);
             }
         } else {
@@ -268,33 +264,31 @@ public final class HudDragManager {
             return;
         }
 
-        if (e.hoverProgress > 0.01F && isChatOpen()) {
-            Color sync = AppleGlass.iconColor();
-            float borderAlpha = 0.22F * e.hoverProgress + 0.36F * e.liftProgress;
-            Render2DUtils.drawRoundedOutline(
-                    graphics, e.smoothX - 1.5F, e.smoothY - 1.5F,
-                    e.width + 3.0F, e.height + 3.0F, e.radius + 1.5F,
-                    0.75F, sync.multiplyAlpha(borderAlpha)
+        float scale = AppleGlass.hudScale();
+        boolean inChat = isChatOpen();
+        boolean showOutline = e.hoverProgress > 0.01F && inChat;
+        if (showOutline) {
+            Color sync = GuiTheme.accentOnSurface();
+            float outlinePad = 2.0F * scale;
+            float stroke = Math.max(0.75F, 0.85F * scale);
+            float borderAlpha = Math.clamp(
+                    0.24F * e.hoverProgress + 0.52F * e.liftProgress,
+                    0.0F, 0.9F
             );
-
-            String caption = e == dragging ? e.label : (e.label + " | ПКМ сброс");
-            float tagSize = AppleGlass.TEXT_LABEL;
-            float tagW = AppleGlass.textWidth(caption, tagSize) + 8.0F;
-            float tagH = 10.5F;
-            float tagX = e.smoothX + (e.width - tagW) * 0.5F;
-            float tagY = e.smoothY > 18.0F ? e.smoothY - tagH - 4.0F : e.smoothY + e.height + 4.0F;
-            tagX = Math.clamp(tagX, 4.0F, Math.max(4.0F, DisplayUtil.width() - tagW - 4.0F));
-            float tagAlpha = e.hoverProgress * 0.92F;
-            Render2DUtils.drawRoundedRect(graphics, tagX, tagY, tagW, tagH, 4.0F,
-                    Color.rgba(16, 17, 21, 188).multiplyAlpha(tagAlpha));
-            AppleGlass.drawTextCentered(graphics, caption, tagX + tagW * 0.5F, tagY + tagH * 0.5F,
-                    tagSize, AppleGlass.TEXT_PRIMARY.multiplyAlpha(tagAlpha));
+            Render2DUtils.drawRoundedOutline(
+                    graphics,
+                    e.smoothX - outlinePad, e.smoothY - outlinePad,
+                    e.width + outlinePad * 2.0F, e.height + outlinePad * 2.0F,
+                    e.radius + outlinePad,
+                    stroke, sync.multiplyAlpha(borderAlpha)
+            );
         }
 
         if (pushedMatrix) {
             pushedMatrix = false;
             graphics.pose().popMatrix();
         }
+
     }
 
     private static void drawSnapGuides(GuiGraphicsExtractor graphics) {
@@ -303,12 +297,13 @@ public final class HudDragManager {
         }
         float w = DisplayUtil.width();
         float h = DisplayUtil.height();
-        Color guide = AppleGlass.iconColor().multiplyAlpha(0.32F);
+        float lineW = Math.max(0.7F, 0.75F * AppleGlass.hudScale());
+        Color guide = GuiTheme.accentOnSurface().multiplyAlpha(0.35F);
         if (snapCenterX) {
-            Render2DUtils.drawRect(graphics, w * 0.5F - 0.35F, 0.0F, 0.7F, h, guide);
+            Render2DUtils.drawRect(graphics, w * 0.5F - lineW * 0.5F, 0.0F, lineW, h, guide);
         }
         if (snapCenterY) {
-            Render2DUtils.drawRect(graphics, 0.0F, h * 0.5F - 0.35F, w, 0.7F, guide);
+            Render2DUtils.drawRect(graphics, 0.0F, h * 0.5F - lineW * 0.5F, w, lineW, guide);
         }
     }
 

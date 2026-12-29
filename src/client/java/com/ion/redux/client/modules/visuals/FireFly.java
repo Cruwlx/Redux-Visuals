@@ -41,7 +41,7 @@ public class FireFly extends Module {
     private double elapsedTime;
 
     public FireFly() {
-        super("FireFly", "Красивые светящиеся bloom светлячки по всему миру", Category.EFFECTS);
+        super("FireFly", "Красивые светящиеся bloom светлячки по всему миру", Category.WORLD);
     }
 
     @Override

@@ -2,14 +2,13 @@ package com.ion.redux.client.clickgui.settings;
 
 import com.ion.redux.client.clickgui.GuiTheme;
 import com.ion.redux.client.modules.settings.GroupSetting;
-import com.ion.redux.client.render.Render2DUtils;
-import com.ion.redux.client.render.text.VerticalAlign;
-import com.ion.redux.client.render.text.font.Fonts;
+import com.ion.redux.client.render.text.TextAlign;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 public final class GroupSettingComponent extends SettingComponent<GroupSetting> {
     private static final float HEIGHT = 15.0F;
-    private static final float PAD_X = 8.0F;
+
+    private final SettingUiHelper.ScrollState labelScroll = new SettingUiHelper.ScrollState();
 
     public GroupSettingComponent(GroupSetting setting) {
         super(setting);
@@ -31,9 +30,12 @@ public final class GroupSettingComponent extends SettingComponent<GroupSetting> 
             return;
         }
 
-        Render2DUtils.text(Fonts.MEDIUM, setting.name(), x + PAD_X, y + HEIGHT * 0.58F, 6.5F)
-                .verticalAlign(VerticalAlign.MIDDLE)
-                .color(GuiTheme.SIDEBAR_SECTION_COLOR.multiplyAlpha(alpha))
-                .render(graphics);
+        float padX = SettingUiHelper.PAD_X;
+        labelScroll.draw(
+                graphics, setting.name(),
+                x + padX, y, Math.max(8.0F, width - padX * 2.0F), HEIGHT,
+                y + HEIGHT * 0.56F, SettingUiHelper.TEXT_SIZE,
+                GuiTheme.textMuted().multiplyAlpha(alpha), TextAlign.LEFT, dt
+        );
     }
 }

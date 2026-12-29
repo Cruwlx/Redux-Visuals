@@ -15,6 +15,17 @@ import net.minecraft.world.entity.player.Player;
 import org.jspecify.annotations.Nullable;
 
 public class HandChams extends Module {
+    public static final int MODE_INDEX_CLASSIC = 0;
+    public static final int MODE_INDEX_LIQUID_GLASS = 1;
+    public static final int MODE_INDEX_ASCII = 2;
+    public static final int MODE_INDEX_SHADER = 3;
+
+    private static final String MODE_CLASSIC = "Классика";
+    private static final String MODE_LIQUID_GLASS = "Liquid Glass";
+    private static final String MODE_ASCII = "Ascii";
+    private static final String MODE_SHADER = "Шейдер";
+    private static final String SHADER_PLASMA = "Plasma";
+
     private static final String TARGET_ALL = "Всё";
     private static final String TARGET_HAND = "Только рука";
     private static final String TARGET_ITEM = "Только предмет";
@@ -25,6 +36,16 @@ public class HandChams extends Module {
 
     private static volatile @Nullable HandChams instance;
 
+    private final ModeSetting mode = addSetting(new ModeSetting(
+            "Режим",
+            MODE_CLASSIC,
+            List.of(MODE_CLASSIC, MODE_LIQUID_GLASS, MODE_ASCII, MODE_SHADER)
+    ));
+    private final ModeSetting shaderType = addSetting(new ModeSetting(
+            "Вид шейдера",
+            SHADER_PLASMA,
+            List.of(SHADER_PLASMA)
+    ).visible(() -> mode.is(MODE_SHADER)));
     private final ModeSetting targets = addSetting(new ModeSetting(
             "Цели",
             TARGET_ALL,
@@ -40,10 +61,13 @@ public class HandChams extends Module {
             BLEND_ADDITIVE,
             List.of(BLEND_ADDITIVE, BLEND_NORMAL)
     ));
-    private final BooleanSetting fill = addSetting(new BooleanSetting("Заливка", true));
+    private final BooleanSetting fill = addSetting(
+            new BooleanSetting("Заливка", true)
+                    .visible(() -> mode.is(MODE_CLASSIC) || mode.is(MODE_LIQUID_GLASS))
+    );
     private final SliderSetting fillStrength = addSetting(
             new SliderSetting("Сила заливки", 0.44F, 0.00F, 1.00F, 0.01F)
-                    .visible(fill::isEnabled)
+                    .visible(() -> fill.isEnabled() && (mode.is(MODE_CLASSIC) || mode.is(MODE_LIQUID_GLASS)))
     );
     private final ColorSetting color = addSetting(new ColorSetting("Цвет", Color.rgb(127, 147, 255)));
     private final ColorSetting secondColor = addSetting(
@@ -67,22 +91,27 @@ public class HandChams extends Module {
             new SliderSetting("Яркость обводки", 1.00F, 0.00F, 2.00F, 0.02F)
                     .visible(outline::isEnabled)
     );
-    private final BooleanSetting customOutlineColor = addSetting(
-            new BooleanSetting("Свой цвет обводки", false)
-                    .visible(outline::isEnabled)
-    );
-    private final ColorSetting outlineColor = addSetting(
-            new ColorSetting("Цвет обводки", Color.WHITE)
-                    .visible(() -> outline.isEnabled() && customOutlineColor.isEnabled())
-    );
     private final SliderSetting bloomStrength = addSetting(new SliderSetting("Bloom", 1.00F, 0.00F, 2.00F, 0.02F));
     private final SliderSetting animSpeed = addSetting(new SliderSetting("Скорость анимации", 1.00F, 0.00F, 3.00F, 0.05F));
 
     public HandChams() {
-        super("HandChams", "Прозрачная рука и предмет с блюром, обводкой и шейдерным bloom", Category.EFFECTS);
+        super("HandChams", "Прозрачная рука и предмет с режимами чамсов, блюром, обводкой и bloom", Category.PLAYER);
         instance = this;
         secondColor.setUseThemeColor(true);
-        outlineColor.setThemeModeAllowed(false);
+    }
+
+    public int chamsModeIndex() {
+        String current = mode.get();
+        if (MODE_LIQUID_GLASS.equals(current)) {
+            return MODE_INDEX_LIQUID_GLASS;
+        }
+        if (MODE_ASCII.equals(current)) {
+            return MODE_INDEX_ASCII;
+        }
+        if (MODE_SHADER.equals(current)) {
+            return MODE_INDEX_SHADER;
+        }
+        return MODE_INDEX_CLASSIC;
     }
 
     public static @Nullable HandChams getInstance() {
@@ -108,9 +137,12 @@ public class HandChams extends Module {
     }
 
     public float resolveMasterAlpha() {
+        return Math.clamp(opacity.floatValue(), 0.0F, 1.0F);
+    }
+
+    public float resolveFillAlpha() {
         int rawArgb = color.get().argb();
-        float colorAlpha = fill.isEnabled() ? ((rawArgb >>> 24) / 255.0F) : 1.0F;
-        return Math.clamp(colorAlpha * opacity.floatValue(), 0.0F, 1.0F);
+        return Math.clamp((rawArgb >>> 24) / 255.0F, 0.0F, 1.0F);
     }
 
     public int resolvePrimaryArgb() {
@@ -143,14 +175,6 @@ public class HandChams extends Module {
 
     public boolean isNormalBlend() {
         return blendMode.is(BLEND_NORMAL);
-    }
-
-    public boolean hasCustomOutlineColor() {
-        return outline.isEnabled() && customOutlineColor.isEnabled();
-    }
-
-    public int resolveOutlineArgb() {
-        return 0xFF000000 | (outlineColor.get().argb() & 0xFFFFFF);
     }
 
     public float outlineBrightness() {

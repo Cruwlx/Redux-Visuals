@@ -3,9 +3,9 @@ package com.ion.redux.client.modules.display;
 import com.ion.redux.client.core.event.EventTarget;
 import com.ion.redux.client.core.event.impl.EventDisplay;
 import com.ion.redux.client.modules.Category;
+import com.ion.redux.client.gui.DesignIcon;
 import com.ion.redux.client.modules.Module;
 import com.ion.redux.client.modules.settings.BooleanSetting;
-import com.ion.redux.client.modules.settings.ModeSetting;
 import com.ion.redux.client.modules.settings.SliderSetting;
 import com.ion.redux.client.render.DisplayUtil;
 import com.ion.redux.client.render.Render2DUtils;
@@ -44,11 +44,6 @@ public class ApplePotions extends Module implements HudPreviewable {
 
     private static volatile @Nullable ApplePotions instance;
 
-    private final ModeSetting styleSetting = addSetting(new ModeSetting(
-            "Стиль",
-            STYLE_CARD,
-            List.of(STYLE_CARD, STYLE_COMPACT, STYLE_ICONS)
-    ));
     private final SliderSetting scaleSetting = addSetting(new SliderSetting("Размер", 1.0F, 0.7F, 1.5F, 0.05F));
     private final BooleanSetting showHeader = addSetting(new BooleanSetting("Заголовок", true));
     private final BooleanSetting showBar = addSetting(new BooleanSetting("Полоса времени", true));
@@ -76,7 +71,7 @@ public class ApplePotions extends Module implements HudPreviewable {
     ) {}
 
     public ApplePotions() {
-        super("Potions", "Активные эффекты зелий (скрывает ванильные иконки)", Category.DISPLAY);
+        super("Potions", "Активные эффекты зелий (скрывает ванильные иконки)", Category.INTERFACE);
         instance = this;
         setEnabled(true);
     }
@@ -169,19 +164,19 @@ public class ApplePotions extends Module implements HudPreviewable {
             return;
         }
 
-        String style = styleSetting.get();
+        String style = STYLE_CARD;
         boolean header = showHeader.get();
         boolean bar = showBar.get();
         boolean harmfulTint = markHarmful.get();
         float[] bounds = computeBounds(style, entries, header, bar);
-        float scale = scaleSetting.floatValue();
+        float scale = scaleSetting.floatValue() * AppleGlass.hudScale();
         float scaledW = bounds[0] * scale;
         float scaledH = bounds[1] * scale;
-        float radius = style.equals(STYLE_COMPACT) ? AppleGlass.RADIUS_CONTROL : AppleGlass.RADIUS_CARD;
+        float radius = style.equals(STYLE_COMPACT) || style.equals(STYLE_ICONS) ? AppleGlass.RADIUS_CONTROL : 5.0F;
 
-        float defaultY = AppleCalendar.getBottomEdgeY() + AppleGlass.GAP_OUTER;
+        float defaultY = (DisplayUtil.height() - 262 * AppleGlass.hudScale()) / 2;
         defaultY = Math.clamp(defaultY, 8.0F, Math.max(8.0F, DisplayUtil.height() - scaledH - 8.0F));
-        float[] pos = HudDragManager.begin(graphics, "potions", "Potions", 8.0F, defaultY, scaledW, scaledH, radius * scale);
+        float[] pos = HudDragManager.begin(graphics, "potions", "Potions", Math.max(8, Math.min(DisplayUtil.width() / 2 + 203 * AppleGlass.hudScale(), DisplayUtil.width() - scaledW - 8)), defaultY, scaledW, scaledH, radius * scale);
         try {
             graphics.pose().pushMatrix();
             graphics.pose().translate(pos[0], pos[1]);
@@ -221,14 +216,14 @@ public class ApplePotions extends Module implements HudPreviewable {
         if (hours > 0) {
             return String.format(Locale.ROOT, "%d:%02d:%02d", hours, minutes, seconds);
         }
-        return String.format(Locale.ROOT, "%02d:%02d", minutes, seconds);
+        return String.format(Locale.ROOT, "%d:%02d", minutes, seconds);
     }
 
     private static Color timeColor(PotionEntry e, float alpha) {
         if (!e.infinite() && e.durationTicks() <= LOW_DURATION_TICKS) {
             return COLOR_HARMFUL.multiplyAlpha(alpha);
         }
-        return AppleGlass.TEXT_SECONDARY.multiplyAlpha(alpha);
+        return AppleGlass.textSecondary().multiplyAlpha(alpha);
     }
 
     private static Color accentFor(PotionEntry e, boolean harmfulTint, Color sync) {
@@ -254,85 +249,51 @@ public class ApplePotions extends Module implements HudPreviewable {
 
     // --- 0. Card (single Apple Liquid Glass panel with header, divider, rows, sprites, timers) ---
 
+    private static float labelWidth(PotionEntry entry) {
+        return 23.5f + Math.min(98, AppleGlass.textWidth(entry.name(), 6.5f));
+    }
+
+    private static float timerWidth(PotionEntry entry, boolean ring) {
+        return 13 + AppleGlass.textWidth(entry.durationText(), 6.5f) + (ring ? 9 : 0);
+    }
+
     private static float[] computeCardBounds(List<PotionEntry> entries, boolean header, boolean bar) {
-        float padX = AppleGlass.PAD_CARD;
-        float rowH = bar ? 18.0F : 14.0F;
-        float rowGap = 2.0F;
-        float maxW = 104.0F;
-        for (PotionEntry e : entries) {
-            float nameW = AppleGlass.textWidth(e.name(), AppleGlass.TEXT_BODY);
-            float timeW = AppleGlass.textWidth(e.durationText(), AppleGlass.TEXT_LABEL);
-            float w = Math.min(MAX_CARD_WIDTH, padX * 2.0F + 16.0F + nameW + 12.0F + timeW);
-            if (w > maxW) {
-                maxW = w;
-            }
+        float width = 48, height = header ? 20 : 0;
+        for (PotionEntry entry : entries) {
+            width = Math.max(width, labelWidth(entry) + 2 + timerWidth(entry, bar));
+            height += 16 * entry.anim();
         }
-        float listH = 0.0F;
-        for (PotionEntry e : entries) {
-            listH += (rowH + rowGap) * e.anim();
-        }
-        listH = Math.max(rowH, listH - rowGap);
-        float h = (header ? 20.0F : 4.0F) + listH + 4.0F;
-        return new float[]{Math.round(maxW), Math.round(h)};
+        return new float[]{width, Math.max(18, height - 2)};
     }
 
-    private void renderCard(GuiGraphicsExtractor graphics, List<PotionEntry> entries,
-                            float cardW, float cardH, boolean header, boolean bar, boolean harmfulTint, float alpha, float dt) {
-        Color sync = AppleGlass.iconColor();
-        float padX = AppleGlass.PAD_CARD;
-        float rowH = bar ? 18.0F : 14.0F;
-        float rowGap = 2.0F;
-
-        AppleGlass.drawCard(graphics, 0.0F, 0.0F, cardW, cardH, AppleGlass.RADIUS_CARD, alpha, false);
-
-        float cursorY = 4.0F;
+    private void renderCard(GuiGraphicsExtractor g, List<PotionEntry> entries, float cardW, float cardH,
+                            boolean header, boolean bar, boolean harmfulTint, float alpha, float dt) {
+        Color accent = AppleGlass.iconColor();
+        float y = 0;
         if (header) {
-            float headerCy = 10.0F;
-            AppleGlass.drawIcon(graphics, Fonts.ICONS2, AppleGlass.ICON_SPARKLES, padX, headerCy, sync.multiplyAlpha(alpha));
-            AppleGlass.drawText(graphics, "Potions", padX + AppleGlass.ICON_BOX + AppleGlass.GAP_INNER, headerCy,
-                    AppleGlass.TEXT_BODY, AppleGlass.TEXT_PRIMARY.multiplyAlpha(alpha));
-            AppleGlass.drawTextRight(graphics, String.valueOf(entries.size()), cardW - padX, headerCy,
-                    AppleGlass.TEXT_LABEL, AppleGlass.TEXT_MUTED.multiplyAlpha(alpha));
-            AppleGlass.drawDividerH(graphics, padX, 18.0F, cardW - padX * 2.0F, alpha);
-            cursorY = 20.0F;
+            AppleGlass.drawCard(g, 0, 0, 24 + AppleGlass.textWidth("Potions", 6.5f), 18, 5, alpha, false);
+            DesignIcon.FLASK.draw(g, 10.5f, 9, 7, accent.multiplyAlpha(alpha));
+            AppleGlass.drawText(g, "Potions", 17, 9, 6.5f, AppleGlass.textPrimary().multiplyAlpha(alpha));
+            y = 20;
         }
-
-        // Pass 1: text & progress bars
-        float ry = cursorY;
         for (PotionEntry e : entries) {
             float a = e.anim() * alpha;
-            if (a > 0.02F) {
-                float rowAccentX = padX + 16.0F;
-                float textY = bar ? (ry + 6.5F) : (ry + rowH * 0.5F);
-                Color accent = accentFor(e, harmfulTint, sync);
-
-                float clipRight = cardW - padX - AppleGlass.textWidth(e.durationText(), AppleGlass.TEXT_LABEL) - 6.0F;
-                drawScrollingName(graphics, e.effect(), e.name(), rowAccentX, ry, clipRight, rowH, textY,
-                        AppleGlass.TEXT_PRIMARY.multiplyAlpha(a), dt);
-                AppleGlass.drawTextRight(graphics, e.durationText(), cardW - padX, textY,
-                        AppleGlass.TEXT_LABEL, timeColor(e, a));
-
-                if (bar) {
-                    float barW = cardW - rowAccentX - padX;
-                    AppleGlass.drawProgressBar(graphics, rowAccentX, ry + 13.0F, barW, 2.2F, e.ratio(), accent, a);
-                }
-            }
-            ry += (rowH + rowGap) * e.anim();
+            float w = labelWidth(e), badge = timerWidth(e, bar);
+            AppleGlass.drawCard(g, 0, y, w, 14, 5, a, false);
+            AppleGlass.drawCard(g, w + 2, y, badge, 14, 5, a, false);
+            drawScrollingName(g, e.effect(), e.name(), 17, y, w - 6, 14, y + 7, 6.5f,
+                    AppleGlass.textPrimary().multiplyAlpha(a), dt);
+            AppleGlass.drawText(g, e.durationText(), w + 8.5f, y + 7, 6.5f, AppleGlass.textSecondary().multiplyAlpha(a));
+            if (bar) AppleGlass.timerRing(g, w + badge - 7.5f, y + 7, 1 - e.ratio(), accentFor(e, harmfulTint, accent), a);
+            y += 16 * e.anim();
         }
-
-        // Pass 2: authentic Minecraft potion sprites above glass stratum
-        Render2DUtils.nextStratum(graphics);
-        ry = cursorY;
+        Render2DUtils.nextStratum(g);
+        y = header ? 20 : 0;
         for (PotionEntry e : entries) {
-            float a = e.anim() * alpha;
-            if (a > 0.02F) {
-                drawEffectSprite(graphics, e.effect(), padX, ry + (rowH - 12.0F) * 0.5F, 12.0F, a);
-            }
-            ry += (rowH + rowGap) * e.anim();
+            drawEffectSprite(g, e.effect(), 6.5f, y + 3.5f, 7, e.anim() * alpha);
+            y += 16 * e.anim();
         }
     }
-
-    // --- 1. Compact (individual slim pills stacked vertically) ---
 
     private static float compactPillWidth(PotionEntry e) {
         float raw = 8.0F + 14.0F + AppleGlass.textWidth(e.name(), AppleGlass.TEXT_BODY)
@@ -373,8 +334,8 @@ public class ApplePotions extends Module implements HudPreviewable {
                 float cy = ry + rowH * 0.5F;
                 float textX = slideX + 22.0F;
                 float clipRight = slideX + pw - 8.0F - AppleGlass.textWidth(e.durationText(), AppleGlass.TEXT_LABEL) - 6.0F;
-                drawScrollingName(graphics, e.effect(), e.name(), textX, ry, clipRight, rowH, cy,
-                        AppleGlass.TEXT_PRIMARY.multiplyAlpha(a), dt);
+                drawScrollingName(graphics, e.effect(), e.name(), textX, ry, clipRight, rowH, cy, AppleGlass.TEXT_BODY,
+                        AppleGlass.textPrimary().multiplyAlpha(a), dt);
                 AppleGlass.drawTextRight(graphics, e.durationText(), slideX + pw - 8.0F, cy,
                         AppleGlass.TEXT_LABEL, timeColor(e, a));
 
@@ -382,7 +343,7 @@ public class ApplePotions extends Module implements HudPreviewable {
                     float barX = slideX + 22.0F;
                     float barW = pw - 30.0F;
                     Render2DUtils.drawRoundedRect(graphics, barX, ry + rowH - 3.0F, barW, 1.5F, 0.75F,
-                            AppleGlass.TRACK_BG.multiplyAlpha(a));
+                            com.ion.redux.client.clickgui.GuiTheme.trackBg().multiplyAlpha(a));
                     if (e.ratio() > 0.01F) {
                         Render2DUtils.drawRoundedRect(graphics, barX, ry + rowH - 3.0F, barW * e.ratio(), 1.5F, 0.75F,
                                 accent.multiplyAlpha(a));
@@ -406,9 +367,9 @@ public class ApplePotions extends Module implements HudPreviewable {
 
     private void drawScrollingName(GuiGraphicsExtractor graphics, Holder<MobEffect> key, String text,
                                    float textX, float clipTopY, float clipRightX, float clipH,
-                                   float textCenterY, Color color, float dt) {
+                                   float textCenterY, float fontSize, Color color, float dt) {
         float availableWidth = Math.max(10.0F, clipRightX - textX);
-        float fullWidth = AppleGlass.textWidth(text, AppleGlass.TEXT_BODY);
+        float fullWidth = AppleGlass.textWidth(text, fontSize);
         float overflow = Math.max(0.0F, fullWidth - availableWidth);
 
         float targetScroll = 0.0F;
@@ -451,7 +412,7 @@ public class ApplePotions extends Module implements HudPreviewable {
         if (dx1 > dx0 && dy1 > dy0) {
             graphics.enableScissor(dx0, dy0, dx1, dy1);
             try {
-                AppleGlass.drawText(graphics, text, textX - offset, textCenterY, AppleGlass.TEXT_BODY, color);
+                AppleGlass.drawText(graphics, text, textX - offset, textCenterY, fontSize, color);
             } finally {
                 graphics.disableScissor();
             }
@@ -509,7 +470,7 @@ public class ApplePotions extends Module implements HudPreviewable {
         }
     }
 
-    private static void drawEffectSprite(GuiGraphicsExtractor graphics, Holder<MobEffect> effect,
+    static void drawEffectSprite(GuiGraphicsExtractor graphics, Holder<MobEffect> effect,
                                          float x, float y, float size, float alpha) {
         Identifier sprite = Hud.getMobEffectSprite(effect);
         float spriteScale = size / 18.0F;
@@ -525,13 +486,13 @@ public class ApplePotions extends Module implements HudPreviewable {
 
     @Override
     public float previewHeight() {
-        return styleSetting.is(STYLE_ICONS) ? 46.0F : 66.0F;
+        return 66.0F;
     }
 
     @Override
     public void renderPreview(GuiGraphicsExtractor graphics, float x, float y, float width, float height, float alpha, float dt) {
         List<PotionEntry> sample = createSampleEntries();
-        String style = styleSetting.get();
+        String style = STYLE_CARD;
         boolean header = showHeader.get();
         boolean bar = showBar.get();
         boolean harmfulTint = markHarmful.get();

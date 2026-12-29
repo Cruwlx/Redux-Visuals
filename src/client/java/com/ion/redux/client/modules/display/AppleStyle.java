@@ -10,34 +10,31 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import org.jspecify.annotations.Nullable;
 
 public class AppleStyle extends Module implements HudPreviewable {
-    public static final String MODE_LIQUID_GLASS = "Liquid Glass";
-    public static final String MODE_NORMAL = "Обычный";
+    public static final String THEME_DARK = "Тёмная";
+    public static final String THEME_LIGHT = "Белая";
 
     private static volatile @Nullable AppleStyle instance;
 
-    private final ModeSetting style = addSetting(new ModeSetting(
-            "Стиль",
-            MODE_LIQUID_GLASS,
-            List.of(MODE_LIQUID_GLASS, MODE_NORMAL)
+    private final ModeSetting theme = addSetting(new ModeSetting(
+            "Тема",
+            THEME_DARK,
+            List.of(THEME_DARK, THEME_LIGHT)
     ));
 
+    public static float guiOpacity() { return .97F; }
+    public static int guiBlur() { return 4; }
+    public static float hudOpacity() { return .65F; }
+    public static int hudBlur() { return 6; }
+
     public AppleStyle() {
-        super("Style", "Стиль фона HUD и GUI: Liquid Glass или обычный блюр", Category.DISPLAY);
+        super("Style", "Стиль фона и тема HUD и GUI", Category.INTERFACE);
         instance = this;
         setEnabled(true);
     }
 
-    public static boolean isNormal() {
+    public static boolean isLight() {
         AppleStyle mod = instance;
-        return mod != null && mod.isEnabled() && mod.style.is(MODE_NORMAL);
-    }
-
-    public static String currentMode() {
-        AppleStyle mod = instance;
-        if (mod == null || !mod.isEnabled()) {
-            return MODE_LIQUID_GLASS;
-        }
-        return mod.style.get();
+        return mod != null && mod.isEnabled() && mod.theme.is(THEME_LIGHT);
     }
 
     @Override
@@ -47,15 +44,15 @@ public class AppleStyle extends Module implements HudPreviewable {
 
     @Override
     public void renderPreview(GuiGraphicsExtractor graphics, float x, float y, float width, float height, float alpha, float dt) {
-        String label = style.get();
-        float pillW = Math.min(130.0F, Math.max(82.0F, AppleGlass.textWidth(label, AppleGlass.TEXT_BODY) + 34.0F));
+        String label = theme.get();
+        float pillW = Math.min(width - 8.0F, Math.max(82.0F, AppleGlass.textWidth(label, AppleGlass.TEXT_BODY) + 28.0F));
         float pillH = 22.0F;
         HudPreviewable.withCenteredScale(graphics, x, y, width, height, pillW, pillH, 6.0F, 1.0F, () -> {
             Color sync = AppleGlass.iconColor().multiplyAlpha(alpha);
             AppleGlass.drawPill(graphics, 0.0F, 0.0F, pillW, pillH, 11.0F, alpha, false);
             float cy = pillH * 0.5F;
             AppleGlass.drawIcon(graphics, Fonts.ICONS2, AppleGlass.ICON_LAYERS, 8.0F, cy, sync);
-            AppleGlass.drawText(graphics, label, 20.0F, cy, AppleGlass.TEXT_BODY, AppleGlass.TEXT_PRIMARY.multiplyAlpha(alpha));
+            AppleGlass.drawText(graphics, label, 20.0F, cy, AppleGlass.TEXT_BODY, AppleGlass.textPrimary().multiplyAlpha(alpha));
         });
     }
 }

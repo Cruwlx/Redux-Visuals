@@ -1,5 +1,6 @@
 package com.ion.redux.client.render.text;
 
+import com.ion.redux.client.modules.other.NameProtect;
 import com.ion.redux.client.render.color.Color;
 import com.ion.redux.client.render.color.ColorMath;
 import com.ion.redux.client.render.color.Gradient;
@@ -53,7 +54,7 @@ public final class Text {
     }
 
     public Text text(String text) {
-        this.text = text == null ? "" : text;
+        this.text = text == null ? "" : NameProtect.mask(text);
         return this;
     }
 

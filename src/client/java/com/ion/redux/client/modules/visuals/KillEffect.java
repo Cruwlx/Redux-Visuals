@@ -99,7 +99,7 @@ public class KillEffect extends Module {
     private long lastFrameNanos;
 
     public KillEffect() {
-        super("KillEffect", "3D-анимация при смерти цели: кубики, душа, столб, чёрная дыра, сакура", Category.EFFECTS);
+        super("KillEffect", "3D-анимация при смерти цели: кубики, душа, столб, чёрная дыра, сакура", Category.COMBAT);
         instance = this;
     }
 

@@ -70,7 +70,7 @@ public final class MenuTheme {
         Render2DUtils.drawShadow(g, x, y, w, h, radius, 14.0F, 0.0F, 0.0F, 4.0F,
                 GuiTheme.SHADOW_COLOR.multiplyAlpha(alpha * GuiTheme.SHADOW_OPACITY));
         boolean inWorld = net.minecraft.client.Minecraft.getInstance().level != null;
-        Color tint = inWorld ? GuiTheme.WINDOW_COLOR : MENU_GLASS_TINT;
+        Color tint = inWorld ? GuiTheme.panel(204) : MENU_GLASS_TINT;
         Render2DUtils.blur(x, y, w, h)
                 .radius(radius)
                 .type(BlurType.KAWASE)

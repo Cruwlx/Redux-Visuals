@@ -25,7 +25,7 @@ public class NoRender extends Module {
     ));
 
     public NoRender() {
-        super("NoRender", "Отключает лишние визуальные эффекты и элементы интерфейса", Category.OTHER);
+        super("NoRender", "Отключает лишние визуальные эффекты и элементы интерфейса", Category.WORLD);
         instance = this;
     }
 

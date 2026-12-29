@@ -95,7 +95,7 @@ public class HitEffect extends Module {
     private long lastFrameNanos;
 
     public HitEffect() {
-        super("Hit Effect", "Эффект вылетающего пузыря или расходящегося блюра при ударе", Category.EFFECTS);
+        super("Hit Effect", "Эффект вылетающего пузыря или расходящегося блюра при ударе", Category.COMBAT);
         instance = this;
     }
 

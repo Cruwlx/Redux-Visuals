@@ -6,6 +6,7 @@ import com.ion.redux.client.render.batch.DisplayBatcher;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.state.GameRenderState;
+import net.minecraft.client.renderer.state.gui.GuiRenderState;
 
 public final class DisplayUtil {
     public static final float SCALE = 2.0F;
@@ -22,7 +23,11 @@ public final class DisplayUtil {
     }
 
     public static void render(Minecraft minecraft, GameRenderState state) {
-        GuiGraphicsExtractor graphics = new GuiGraphicsExtractor(minecraft, state.guiRenderState, 0, 0);
+        render(minecraft, state.guiRenderState);
+    }
+
+    public static void render(Minecraft minecraft, GuiRenderState guiRenderState) {
+        GuiGraphicsExtractor graphics = new GuiGraphicsExtractor(minecraft, guiRenderState, 0, 0);
         graphics.nextStratum();
         graphics.pose().pushMatrix();
         graphics.pose().scale(SCALE / (float) minecraft.getWindow().getGuiScale());
@@ -32,6 +37,8 @@ public final class DisplayUtil {
         } finally {
             DisplayBatcher.end();
             graphics.pose().popMatrix();
+            // Advance stratum so screens and overlays extracted afterward always render above the HUD.
+            graphics.nextStratum();
         }
     }
 

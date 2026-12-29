@@ -1,23 +1,23 @@
 package com.ion.redux.client.clickgui.settings;
 
-import com.ion.redux.client.clickgui.GuiIcons;
 import com.ion.redux.client.clickgui.GuiSounds;
 import com.ion.redux.client.clickgui.GuiTheme;
+import com.ion.redux.client.gui.MenuTheme;
 import com.ion.redux.client.modules.settings.ColorSetting;
 import com.ion.redux.client.render.Render2DUtils;
 import com.ion.redux.client.render.color.Color;
 import com.ion.redux.client.render.text.TextAlign;
 import com.ion.redux.client.render.text.VerticalAlign;
-import com.ion.redux.client.render.text.font.Fonts;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 public final class ColorSettingComponent extends SettingComponent<ColorSetting> {
-    private static final float HEADER_HEIGHT = 18.0F;
     private static final float FULL_PICKER_HEIGHT = 79.0F;
     private static final float ALPHA_ONLY_PICKER_HEIGHT = 14.0F;
-    private static final float PAD_X = 8.0F;
     private static final float SQUARE_SIZE = 10.0F;
+    private static final float PILL_HEIGHT = 13.0F;
+    private static final float PILL_PAD_X = 4.5F;
+    private static final float PILL_RADIUS = 3.5F;
 
     private static final float SV_BOX_TOP = 2.0F;
     private static final float SV_BOX_HEIGHT = 48.0F;
@@ -27,14 +27,14 @@ public final class ColorSettingComponent extends SettingComponent<ColorSetting> 
     private static final float ALPHA_ONLY_TOP = 3.0F;
     private static final int HUE_SEGMENTS = 6;
 
-    private static final float OPEN_DURATION = 0.28F;
-    private static final float CLOSE_DURATION = 0.22F;
+    private static final float OPEN_DURATION = 0.22F;
+    private static final float CLOSE_DURATION = 0.18F;
 
-    private static final Color LABEL_COLOR = Color.rgb(195, 202, 214);
-    private static final Color LABEL_ACTIVE = Color.rgb(240, 244, 252);
     private static final Color CHECKER_DARK = Color.rgb(34, 38, 48);
     private static final Color CHECKER_LIGHT = Color.rgb(66, 72, 86);
-    private static final Color KNOB_SHADOW = Color.rgba(0, 0, 0, 145);
+    private static final Color CHECKER_DARK_LIGHT_THEME = Color.rgb(198, 202, 210);
+    private static final Color CHECKER_LIGHT_LIGHT_THEME = Color.rgb(232, 235, 240);
+    private static final Color KNOB_SHADOW = Color.rgba(0, 0, 0, 120);
 
     private enum DragTarget {
         NONE,
@@ -43,6 +43,7 @@ public final class ColorSettingComponent extends SettingComponent<ColorSetting> 
         ALPHA_BAR
     }
 
+    private final SettingUiHelper.ScrollState labelScroll = new SettingUiHelper.ScrollState();
     private boolean pickerOpen;
     private float pickerProgress;
     private float hoverProgress;
@@ -52,17 +53,33 @@ public final class ColorSettingComponent extends SettingComponent<ColorSetting> 
         super(setting);
     }
 
+    private float headerHeight() {
+        return setting.isThemeModeAllowed() ? 30.0F : 18.0F;
+    }
+
     private float currentPickerHeight() {
         return setting.isUseThemeColor() ? ALPHA_ONLY_PICKER_HEIGHT : FULL_PICKER_HEIGHT;
     }
 
+    private static float pillWidth(String text) {
+        return SettingUiHelper.textWidth(text) + PILL_PAD_X * 2.0F;
+    }
+
+    private static Color checkerDark() {
+        return GuiTheme.isLight() ? CHECKER_DARK_LIGHT_THEME : CHECKER_DARK;
+    }
+
+    private static Color checkerLight() {
+        return GuiTheme.isLight() ? CHECKER_LIGHT_LIGHT_THEME : CHECKER_LIGHT;
+    }
+
     @Override
     public float height() {
+        float headerH = headerHeight();
         if (pickerProgress <= 0.001F) {
-            return HEADER_HEIGHT;
+            return headerH;
         }
-        float bounce = pickerOpen ? easeOutBack(pickerProgress) : easeInBackReverse(pickerProgress);
-        return HEADER_HEIGHT + currentPickerHeight() * Math.max(0.0F, bounce);
+        return headerH + currentPickerHeight() * easeOutCubic(pickerProgress);
     }
 
     @Override
@@ -85,38 +102,44 @@ public final class ColorSettingComponent extends SettingComponent<ColorSetting> 
             return;
         }
 
+        float padX = SettingUiHelper.PAD_X;
+        float headerH = headerHeight();
         float effectiveAlpha = alpha * GuiTheme.SETTING_OPACITY;
-        float labelY = y + HEADER_HEIGHT * 0.5F;
-        Color textColor = GuiTheme.SETTING_TEXT_COLOR.lerp(LABEL_ACTIVE, hoverProgress).multiplyAlpha(effectiveAlpha);
-        SettingUiHelper.renderHeaderLabel(
-                graphics, GuiIcons.PALETTE,
-                x + PAD_X, labelY, SettingUiHelper.SETTING_ICON_SIZE, GuiTheme.accentColor().multiplyAlpha(effectiveAlpha),
-                setting.name(), 7.3F, textColor
+        boolean themeAllowed = setting.isThemeModeAllowed();
+        float labelH = themeAllowed ? 14.0F : headerH;
+        float labelY = y + labelH * 0.5F;
+        float maxLabelW = Math.max(10.0F, width - padX * 2.0F - (themeAllowed ? 0.0F : SQUARE_SIZE + 4.0F));
+        Color textColor = GuiTheme.textSecondary().lerp(GuiTheme.textPrimary(), hoverProgress).multiplyAlpha(effectiveAlpha);
+        labelScroll.draw(
+                graphics, setting.name(),
+                x + padX, y, maxLabelW, labelH,
+                labelY, SettingUiHelper.TEXT_SIZE, textColor, TextAlign.LEFT, dt
         );
 
-        float squareX = x + width - PAD_X - SQUARE_SIZE;
-        float squareY = y + (HEADER_HEIGHT - SQUARE_SIZE) * 0.5F;
+        float squareX = x + width - padX - SQUARE_SIZE;
+        float controlsCenterY = themeAllowed ? y + 20.5F : y + headerH * 0.5F;
+        float squareY = controlsCenterY - SQUARE_SIZE * 0.5F;
         renderPreviewSquare(graphics, squareX, squareY, effectiveAlpha);
 
-        if (setting.isThemeModeAllowed()) {
-            renderModePills(graphics, squareX, labelY, mouseX, mouseY, effectiveAlpha);
+        if (themeAllowed) {
+            renderModePills(graphics, x + padX, controlsCenterY, mouseX, mouseY, effectiveAlpha);
         }
 
         if (pickerProgress > 0.01F) {
-            float bounce = pickerOpen ? easeOutBack(pickerProgress) : easeInBackReverse(pickerProgress);
-            float scaleY = Math.max(0.01F, bounce);
-            float scaleX = Math.max(0.01F, 0.90F + 0.10F * bounce);
+            float eased = easeOutCubic(pickerProgress);
+            float scaleY = Math.max(0.01F, eased);
+            float scaleX = Math.max(0.01F, 0.94F + 0.06F * eased);
             float pickerAlpha = effectiveAlpha * Math.clamp(pickerProgress * 1.35F, 0.0F, 1.0F);
 
             float anchorX = x + width * 0.5F;
-            float anchorY = y + HEADER_HEIGHT;
+            float anchorY = y + headerH;
 
             graphics.pose().pushMatrix();
             try {
                 graphics.pose().translate(anchorX, anchorY);
                 graphics.pose().scale(scaleX, scaleY);
 
-                float innerWidth = width - PAD_X * 2.0F;
+                float innerWidth = width - padX * 2.0F;
                 float boxX = -innerWidth * 0.5F;
                 renderPickerControls(graphics, boxX, innerWidth, pickerAlpha);
             } finally {
@@ -125,29 +148,25 @@ public final class ColorSettingComponent extends SettingComponent<ColorSetting> 
         }
     }
 
-    private void renderModePills(GuiGraphicsExtractor graphics, float squareX, float centerY,
+    private void renderModePills(GuiGraphicsExtractor graphics, float leftX, float centerY,
                                  float mouseX, float mouseY, float alpha) {
-        float pillH = 11.5F;
-        float pillY = y + (HEADER_HEIGHT - pillH) * 0.5F;
-        float customW = Fonts.MEDIUM.width("Свой", 5.8F) + 8.0F;
-        float themeW = Fonts.MEDIUM.width("Тема", 5.8F) + 8.0F;
-        float customX = squareX - 4.0F - customW;
-        float themeX = customX - 2.5F - themeW;
+        float pillY = centerY - PILL_HEIGHT * 0.5F;
+        float themeW = pillWidth("Тема");
+        float customW = pillWidth("Свой");
+        float customX = leftX + themeW + 2.5F;
 
         boolean useTheme = setting.isUseThemeColor();
-        drawModePill(graphics, themeX, pillY, themeW, pillH, centerY, "Тема", useTheme, mouseX, mouseY, alpha);
-        drawModePill(graphics, customX, pillY, customW, pillH, centerY, "Свой", !useTheme, mouseX, mouseY, alpha);
+        drawModePill(graphics, leftX, pillY, themeW, PILL_HEIGHT, centerY, "Тема", useTheme, mouseX, mouseY, alpha);
+        drawModePill(graphics, customX, pillY, customW, PILL_HEIGHT, centerY, "Свой", !useTheme, mouseX, mouseY, alpha);
     }
 
     private void drawModePill(GuiGraphicsExtractor graphics, float px, float py, float pw, float ph,
                               float centerY, String text, boolean active, float mouseX, float mouseY, float alpha) {
         boolean hovered = mouseX >= px && mouseX <= px + pw && mouseY >= py && mouseY <= py + ph;
-        Color bg = active
-                ? GuiTheme.accentColor().multiplyAlpha(0.90F * alpha)
-                : Color.rgba(255, 255, 255, hovered ? 24 : 14).multiplyAlpha(alpha);
-        Color fg = (active ? Color.WHITE : GuiTheme.SETTING_TEXT_COLOR).multiplyAlpha(alpha);
-        Render2DUtils.drawRoundedRect(graphics, px, py, pw, ph, 3.2F, bg);
-        Render2DUtils.text(Fonts.MEDIUM, text, px + pw * 0.5F, centerY, 5.8F)
+        Color bg = (active ? GuiTheme.accentColor() : GuiTheme.surfaceControl(hovered)).multiplyAlpha(alpha);
+        Color fg = (active ? GuiTheme.accentInk() : GuiTheme.textSecondary()).multiplyAlpha(alpha);
+        Render2DUtils.drawRoundedRect(graphics, px, py, pw, ph, PILL_RADIUS, bg);
+        Render2DUtils.text(MenuTheme.FONT, text, px + pw * 0.5F, centerY, SettingUiHelper.TEXT_SIZE)
                 .align(TextAlign.CENTER)
                 .verticalAlign(VerticalAlign.MIDDLE)
                 .color(fg)
@@ -156,13 +175,15 @@ public final class ColorSettingComponent extends SettingComponent<ColorSetting> 
 
     private void renderPreviewSquare(GuiGraphicsExtractor graphics, float sx, float sy, float alpha) {
         Render2DUtils.drawRoundedRect(graphics, sx, sy, SQUARE_SIZE, SQUARE_SIZE, 2.8F,
-                CHECKER_DARK.multiplyAlpha(alpha));
+                checkerDark().multiplyAlpha(alpha));
         float half = (SQUARE_SIZE - 2.0F) * 0.5F;
-        Render2DUtils.drawRect(graphics, sx + 1.0F + half, sy + 1.0F, half, half, CHECKER_LIGHT.multiplyAlpha(alpha));
-        Render2DUtils.drawRect(graphics, sx + 1.0F, sy + 1.0F + half, half, half, CHECKER_LIGHT.multiplyAlpha(alpha));
+        Render2DUtils.drawRect(graphics, sx + 1.0F + half, sy + 1.0F, half, half, checkerLight().multiplyAlpha(alpha));
+        Render2DUtils.drawRect(graphics, sx + 1.0F, sy + 1.0F + half, half, half, checkerLight().multiplyAlpha(alpha));
 
         Render2DUtils.drawRoundedRect(graphics, sx, sy, SQUARE_SIZE, SQUARE_SIZE, 2.8F,
                 setting.get().multiplyAlpha(alpha));
+        Render2DUtils.drawRoundedOutline(graphics, sx, sy, SQUARE_SIZE, SQUARE_SIZE, 2.8F, 0.5F,
+                GuiTheme.hairline().multiplyAlpha(alpha));
     }
 
     private void renderPickerControls(GuiGraphicsExtractor graphics, float boxX, float innerWidth, float alpha) {
@@ -216,7 +237,7 @@ public final class ColorSettingComponent extends SettingComponent<ColorSetting> 
     private void renderAlphaSlider(GuiGraphicsExtractor graphics, float boxX, float barY,
                                    float innerWidth, Color opaque, float alpha) {
         Render2DUtils.drawRoundedRect(graphics, boxX, barY, innerWidth, BAR_HEIGHT, BAR_HEIGHT * 0.5F,
-                CHECKER_DARK.multiplyAlpha(alpha));
+                checkerDark().multiplyAlpha(alpha));
 
         float cellSize = 2.6F;
         float checkStart = boxX + 2.5F;
@@ -226,7 +247,7 @@ public final class ColorSettingComponent extends SettingComponent<ColorSetting> 
             float cx = checkStart + col * cellSize;
             float cy = barY + (col % 2 == 0 ? 0.65F : BAR_HEIGHT * 0.5F);
             Render2DUtils.drawRect(graphics, cx, cy, cellSize, (BAR_HEIGHT - 1.3F) * 0.5F,
-                    CHECKER_LIGHT.multiplyAlpha(alpha));
+                    checkerLight().multiplyAlpha(alpha));
         }
 
         Render2DUtils.rect(boxX, barY, innerWidth, BAR_HEIGHT)
@@ -246,17 +267,17 @@ public final class ColorSettingComponent extends SettingComponent<ColorSetting> 
             return false;
         }
 
+        float padX = SettingUiHelper.PAD_X;
         if (isHeaderHovered(mouseX, mouseY)) {
             if (setting.isThemeModeAllowed()) {
-                float squareX = x + width - PAD_X - SQUARE_SIZE;
-                float pillH = 11.5F;
-                float pillY = y + (HEADER_HEIGHT - pillH) * 0.5F;
-                float customW = Fonts.MEDIUM.width("Свой", 5.8F) + 8.0F;
-                float themeW = Fonts.MEDIUM.width("Тема", 5.8F) + 8.0F;
-                float customX = squareX - 4.0F - customW;
-                float themeX = customX - 2.5F - themeW;
+                float controlsCenterY = y + 20.5F;
+                float pillY = controlsCenterY - PILL_HEIGHT * 0.5F;
+                float themeX = x + padX;
+                float themeW = pillWidth("Тема");
+                float customX = themeX + themeW + 2.5F;
+                float customW = pillWidth("Свой");
 
-                if (mouseX >= themeX && mouseX <= themeX + themeW && mouseY >= pillY && mouseY <= pillY + pillH) {
+                if (mouseX >= themeX && mouseX <= themeX + themeW && mouseY >= pillY && mouseY <= pillY + PILL_HEIGHT) {
                     if (!setting.isUseThemeColor()) {
                         setting.setUseThemeColor(true);
                         GuiSounds.modeSelect();
@@ -266,7 +287,7 @@ public final class ColorSettingComponent extends SettingComponent<ColorSetting> 
                     }
                     return true;
                 }
-                if (mouseX >= customX && mouseX <= customX + customW && mouseY >= pillY && mouseY <= pillY + pillH) {
+                if (mouseX >= customX && mouseX <= customX + customW && mouseY >= pillY && mouseY <= pillY + PILL_HEIGHT) {
                     if (setting.isUseThemeColor()) {
                         setting.setUseThemeColor(false);
                         pickerOpen = true;
@@ -284,9 +305,9 @@ public final class ColorSettingComponent extends SettingComponent<ColorSetting> 
         }
 
         if (pickerOpen && pickerProgress > 0.45F) {
-            float innerX = x + PAD_X;
-            float innerWidth = width - PAD_X * 2.0F;
-            float pickerOriginY = y + HEADER_HEIGHT;
+            float innerX = x + padX;
+            float innerWidth = width - padX * 2.0F;
+            float pickerOriginY = y + headerHeight();
 
             if (setting.isUseThemeColor()) {
                 float alphaTop = pickerOriginY + ALPHA_ONLY_TOP;
@@ -344,17 +365,19 @@ public final class ColorSettingComponent extends SettingComponent<ColorSetting> 
     }
 
     private void updateSv(double mouseX, double mouseY) {
-        float innerX = x + PAD_X;
-        float innerWidth = Math.max(1.0F, width - PAD_X * 2.0F);
-        float svTop = y + HEADER_HEIGHT + SV_BOX_TOP;
+        float padX = SettingUiHelper.PAD_X;
+        float innerX = x + padX;
+        float innerWidth = Math.max(1.0F, width - padX * 2.0F);
+        float svTop = y + headerHeight() + SV_BOX_TOP;
         float saturation = Math.clamp((float) ((mouseX - innerX) / innerWidth), 0.0F, 1.0F);
         float brightness = 1.0F - Math.clamp((float) ((mouseY - svTop) / SV_BOX_HEIGHT), 0.0F, 1.0F);
         setting.setHsb(setting.hue(), saturation, brightness);
     }
 
     private void updateHue(double mouseX) {
-        float innerX = x + PAD_X;
-        float innerWidth = Math.max(1.0F, width - PAD_X * 2.0F);
+        float padX = SettingUiHelper.PAD_X;
+        float innerX = x + padX;
+        float innerWidth = Math.max(1.0F, width - padX * 2.0F);
         float prev = setting.hue();
         float hue = Math.clamp((float) ((mouseX - innerX) / innerWidth), 0.0F, 1.0F);
         setting.setHue(hue);
@@ -364,8 +387,9 @@ public final class ColorSettingComponent extends SettingComponent<ColorSetting> 
     }
 
     private void updateAlpha(double mouseX) {
-        float innerX = x + PAD_X;
-        float innerWidth = Math.max(1.0F, width - PAD_X * 2.0F);
+        float padX = SettingUiHelper.PAD_X;
+        float innerX = x + padX;
+        float innerWidth = Math.max(1.0F, width - padX * 2.0F);
         float prev = setting.alpha();
         float alpha = Math.clamp((float) ((mouseX - innerX) / innerWidth), 0.0F, 1.0F);
         setting.setAlpha(alpha);
@@ -375,21 +399,12 @@ public final class ColorSettingComponent extends SettingComponent<ColorSetting> 
     }
 
     private boolean isHeaderHovered(double mouseX, double mouseY) {
-        return mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + HEADER_HEIGHT;
+        return mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + headerHeight();
     }
 
-    private static float easeOutBack(float t) {
-        float c1 = 1.45F;
-        float c3 = c1 + 1.0F;
-        float x = t - 1.0F;
-        return 1.0F + c3 * x * x * x + c1 * x * x;
-    }
-
-    private static float easeInBackReverse(float t) {
-        float progress = 1.0F - t;
-        float c1 = 1.25F;
-        float c3 = c1 + 1.0F;
-        float eased = c3 * progress * progress * progress - c1 * progress * progress;
-        return 1.0F - eased;
+    private static float easeOutCubic(float t) {
+        float c = Math.clamp(t, 0.0F, 1.0F);
+        float inv = 1.0F - c;
+        return 1.0F - inv * inv * inv;
     }
 }

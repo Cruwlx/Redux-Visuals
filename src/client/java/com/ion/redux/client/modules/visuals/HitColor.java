@@ -61,7 +61,7 @@ public class HitColor extends Module {
     ));
 
     public HitColor() {
-        super("HitColor", "Цвет и шейдер при ударе с плавной анимацией", Category.EFFECTS);
+        super("HitColor", "Цвет и шейдер при ударе с плавной анимацией", Category.COMBAT);
         instance = this;
     }
 

@@ -9,8 +9,11 @@ import com.ion.redux.client.modules.settings.ModeSetting;
 import com.ion.redux.client.modules.settings.SliderSetting;
 import com.ion.redux.client.render.color.Color;
 import com.ion.redux.client.render.sky.SkyShaderRenderer;
+import com.ion.redux.client.render.weather.WeatherMode;
+import com.ion.redux.client.render.weather.WeatherWorldRenderer;
 import java.util.List;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.fog.FogData;
 import net.minecraft.client.renderer.state.LightmapRenderState;
 import net.minecraft.world.attribute.EnvironmentAttributes;
@@ -29,10 +32,7 @@ public class Ambience extends Module {
     private static final String TIME_MIDNIGHT = "Полночь";
 
     private static final String WEATHER_VANILLA = "Ванильная";
-    private static final String WEATHER_CLEAR = "Ясно";
-    private static final String WEATHER_RAIN = "Дождь";
-    private static final String WEATHER_THUNDER = "Гроза";
-    private static final String WEATHER_SNOW = "Снег";
+    private static final String WEATHER_WINTER = "Зима";
 
     private static final String SKY_SHADER_OFF = "Выкл";
     private static final String SKY_SHADER_PLASMA = "Plasma";
@@ -43,6 +43,7 @@ public class Ambience extends Module {
 
     private static volatile @Nullable Ambience instance;
     private static boolean wasWorldRecolorActive;
+    private static final ThreadLocal<Boolean> BYPASS_WEATHER_OVERRIDE = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
     private final GroupSetting fogGroup = addSetting(new GroupSetting("Туман"));
     private final ColorSetting fogColor = addSetting(new ColorSetting(
@@ -77,7 +78,7 @@ public class Ambience extends Module {
     private final ModeSetting weatherMode = addSetting(new ModeSetting(
             "Погода",
             WEATHER_VANILLA,
-            List.of(WEATHER_VANILLA, WEATHER_CLEAR, WEATHER_RAIN, WEATHER_THUNDER, WEATHER_SNOW)
+            List.of(WEATHER_VANILLA, WEATHER_WINTER)
     ));
 
     private final GroupSetting worldRecolorGroup = addSetting(new GroupSetting("WorldRecolor"));
@@ -102,7 +103,7 @@ public class Ambience extends Module {
     private float curA;
 
     public Ambience() {
-        super("Ambience", "Настройка тумана, времени суток и погоды", Category.EFFECTS);
+        super("Ambience", "Настройка тумана, времени суток и погоды", Category.WORLD);
         instance = this;
     }
 
@@ -158,6 +159,22 @@ public class Ambience extends Module {
         float targetStart = fogStart.floatValue();
         float targetEnd = Math.max(targetStart + 2.0F, fogEnd.floatValue());
         float targetSkyEnd = Math.min(512.0F, Math.max(targetEnd, fogSkyEnd.floatValue()));
+
+        WeatherMode weather = WeatherMode.fromSettingName(weatherMode.get());
+        if (weather == WeatherMode.WINTER) {
+            float day = WeatherWorldRenderer.getDayFactor();
+            float weatherDim = WeatherWorldRenderer.getWeatherBrightness();
+            float rain = WeatherWorldRenderer.getRawRainSmoothed();
+            float thunder = WeatherWorldRenderer.getRawThunderSmoothed();
+            float gray = (0.14F + (0.84F - 0.14F) * day) * weatherDim;
+            targetR = gray;
+            targetG = gray;
+            targetB = gray;
+            targetA = Math.min(0.95F, (0.90F - 0.02F * day) + rain * 0.04F + thunder * 0.03F);
+            targetStart = 10.0F - rain * 2.5F - thunder * 2.0F;
+            targetEnd = 96.0F - rain * 22.0F - thunder * 16.0F;
+            targetSkyEnd = 190.0F - rain * 36.0F - thunder * 22.0F;
+        }
 
         if (!fogStateInitialized) {
             curStart = fogData.environmentalStart;
@@ -299,24 +316,49 @@ public class Ambience extends Module {
         };
     }
 
+    public static WeatherMode getWeatherMode() {
+        Ambience mod = instance;
+        if (mod == null || !mod.isEnabled()) {
+            return WeatherMode.NONE;
+        }
+        return WeatherMode.fromSettingName(mod.weatherMode.get());
+    }
+
+    public static boolean isShaderWeatherActive() {
+        return getWeatherMode().isActive();
+    }
+
     public static boolean shouldOverrideWeather() {
+        if (Boolean.TRUE.equals(BYPASS_WEATHER_OVERRIDE.get())) {
+            return false;
+        }
         Ambience mod = instance;
         return mod != null && mod.isEnabled() && !mod.weatherMode.is(WEATHER_VANILLA);
     }
 
-    public static float getRainLevel() {
-        Ambience mod = instance;
-        if (mod == null || mod.weatherMode.is(WEATHER_CLEAR)) {
-            return 0.0F;
+    public static float getRawRainLevel(ClientLevel level, float partialTick) {
+        BYPASS_WEATHER_OVERRIDE.set(Boolean.TRUE);
+        try {
+            return Math.clamp(level.getRainLevel(partialTick), 0.0F, 1.0F);
+        } finally {
+            BYPASS_WEATHER_OVERRIDE.set(Boolean.FALSE);
         }
-        return 1.0F;
+    }
+
+    public static float getRawThunderLevel(ClientLevel level, float partialTick) {
+        BYPASS_WEATHER_OVERRIDE.set(Boolean.TRUE);
+        try {
+            return Math.clamp(level.getThunderLevel(partialTick), 0.0F, 1.0F);
+        } finally {
+            BYPASS_WEATHER_OVERRIDE.set(Boolean.FALSE);
+        }
+    }
+
+    public static float getRainLevel() {
+        return 0.0F;
     }
 
     public static float getThunderLevel() {
-        Ambience mod = instance;
-        if (mod != null && mod.weatherMode.is(WEATHER_THUNDER)) {
-            return 1.0F;
-        }
         return 0.0F;
     }
 
@@ -325,14 +367,7 @@ public class Ambience extends Module {
         if (mod == null || !mod.isEnabled()) {
             return null;
         }
-        String mode = mod.weatherMode.get();
-        if (WEATHER_SNOW.equals(mode)) {
-            return Biome.Precipitation.SNOW;
-        }
-        if (WEATHER_RAIN.equals(mode) || WEATHER_THUNDER.equals(mode)) {
-            return Biome.Precipitation.RAIN;
-        }
-        if (WEATHER_CLEAR.equals(mode)) {
+        if (mod.weatherMode.is(WEATHER_WINTER)) {
             return Biome.Precipitation.NONE;
         }
         return null;

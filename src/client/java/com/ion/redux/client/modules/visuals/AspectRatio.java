@@ -39,7 +39,7 @@ public class AspectRatio extends Module {
     ));
 
     public AspectRatio() {
-        super("Aspect Ratio", "Изменяет соотношение сторон экрана (растяг)", Category.EFFECTS);
+        super("Aspect Ratio", "Изменяет соотношение сторон экрана (растяг)", Category.MISC);
         instance = this;
     }
 

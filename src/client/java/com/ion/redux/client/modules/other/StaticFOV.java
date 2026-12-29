@@ -22,7 +22,7 @@ public class StaticFOV extends Module {
     ));
 
     public StaticFOV() {
-        super("StaticFOV", "Убирает динамическое изменение FOV при беге, скорости и в воде", Category.OTHER);
+        super("StaticFOV", "Убирает динамическое изменение FOV при беге, скорости и в воде", Category.MISC);
         instance = this;
     }
 

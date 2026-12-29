@@ -13,7 +13,7 @@ import org.joml.Matrix3x2f;
 import org.jspecify.annotations.Nullable;
 
 public final class LiquidGlassRenderState implements GuiElementRenderState {
-    private final BlurKey blurKey;
+    private final @Nullable BlurKey blurKey;
     private final Matrix3x2f pose;
     private final float x;
     private final float y;
@@ -29,7 +29,7 @@ public final class LiquidGlassRenderState implements GuiElementRenderState {
     private final ScreenRectangle bounds;
     private @Nullable TextureSetup textureSetup;
 
-    LiquidGlassRenderState(BlurKey blurKey, Matrix3x2f pose, float x, float y, float width, float height,
+    LiquidGlassRenderState(@Nullable BlurKey blurKey, Matrix3x2f pose, float x, float y, float width, float height,
                            int packedTop, int packedBottom, int topLeft, int topRight, int bottomRight, int bottomLeft,
                            @Nullable ScreenRectangle scissor) {
         this.blurKey = blurKey;
@@ -77,15 +77,15 @@ public final class LiquidGlassRenderState implements GuiElementRenderState {
 
     @Override
     public RenderPipeline pipeline() {
-        return LiquidGlassPipeline.INSTANCE;
+        return blurKey == null ? LiquidGlassPipeline.REFRACTION : LiquidGlassPipeline.INSTANCE;
     }
 
     @Override
     public TextureSetup textureSetup() {
         if (textureSetup == null) {
-            BlurManager.request(blurKey);
+            if (blurKey != null) BlurManager.request(blurKey);
             textureSetup = TextureSetup.singleTexture(
-                    BlurManager.outputView(blurKey),
+                    blurKey == null ? BlurManager.sceneView() : BlurManager.outputView(blurKey),
                     RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR)
             );
         }

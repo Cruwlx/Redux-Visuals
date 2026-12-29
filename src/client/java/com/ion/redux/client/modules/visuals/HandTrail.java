@@ -28,7 +28,7 @@ public class HandTrail extends Module {
     private final SliderSetting bloom = addSetting(new SliderSetting("Bloom", 1.00F, 0.00F, 2.00F, 0.05F));
 
     public HandTrail() {
-        super("HandTrail", "Огненный след с физикой и эхо-контурами за руками при движении", Category.EFFECTS);
+        super("HandTrail", "Огненный след с физикой и эхо-контурами за руками при движении", Category.PLAYER);
         instance = this;
     }
 

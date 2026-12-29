@@ -28,7 +28,7 @@ public class SwingAnimations extends Module {
     private final SliderSetting scale = addSetting(new SliderSetting("Размер", 1.0F, 0.5F, 1.5F, 0.05F));
 
     public SwingAnimations() {
-        super("SwingAnimations", "Анимации удара: Самурай, Стойка, Smooth, 360", Category.EFFECTS);
+        super("SwingAnimations", "Анимации удара: Самурай, Стойка, Smooth, 360", Category.PLAYER);
         instance = this;
     }
 

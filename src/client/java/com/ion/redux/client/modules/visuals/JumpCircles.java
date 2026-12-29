@@ -5,16 +5,21 @@ import com.ion.redux.client.core.event.EventTarget;
 import com.ion.redux.client.core.event.impl.EventRender3D;
 import com.ion.redux.client.modules.Category;
 import com.ion.redux.client.modules.Module;
+import com.ion.redux.client.modules.settings.BooleanSetting;
 import com.ion.redux.client.modules.settings.ColorSetting;
+import com.ion.redux.client.modules.settings.GroupSetting;
 import com.ion.redux.client.modules.settings.ModeSetting;
+import com.ion.redux.client.modules.settings.MultiModeSetting;
 import com.ion.redux.client.modules.settings.SliderSetting;
 import com.ion.redux.client.render.Render3DUtils;
 import com.ion.redux.client.render.blur.ChinaHatBlurRenderer;
 import com.ion.redux.client.render.color.Color;
 import com.ion.redux.client.render.color.ColorMath;
+import com.ion.redux.client.render.particles.WorldParticleSystem;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.player.Player;
@@ -64,18 +69,47 @@ public class JumpCircles extends Module {
     private final SliderSetting blurStrength = addSetting(new SliderSetting("Сила блюра", 1.00F, 0.00F, 2.00F, 0.05F));
     private final SliderSetting bloomStrength = addSetting(new SliderSetting("Bloom", 1.00F, 0.00F, 2.00F, 0.05F));
 
+    private final GroupSetting particlesGroup = addSetting(new GroupSetting("Партиклы"));
+    private final BooleanSetting particlesEnabled = addSetting(new BooleanSetting("Включить", true));
+    private final MultiModeSetting particleTextures = addSetting(new MultiModeSetting(
+            "Текстура",
+            WorldParticleSystem.TEXTURE_NAMES,
+            Set.of("Star")
+    ).visible(particlesEnabled::isEnabled));
+    private final MultiModeSetting particleModes3D = addSetting(new MultiModeSetting(
+            "3D режимы",
+            WorldParticleSystem.PROCEDURAL_MODES,
+            Set.of()
+    ).visible(particlesEnabled::isEnabled));
+    private final SliderSetting particleSize = addSetting(new SliderSetting("Размер", 0.22F, 0.08F, 0.50F, 0.01F)
+            .visible(particlesEnabled::isEnabled));
+    private final SliderSetting particleCount = addSetting(new SliderSetting("Количество", 8.0F, 1.0F, 24.0F, 1.0F)
+            .visible(particlesEnabled::isEnabled));
+    private final SliderSetting particleSpreadForce = addSetting(new SliderSetting("Сила разлёта", 1.00F, 0.10F, 3.50F, 0.05F, "x")
+            .visible(particlesEnabled::isEnabled));
+    private final SliderSetting particleSpreadSpeed = addSetting(new SliderSetting("Скорость разлёта", 1.00F, 0.25F, 3.00F, 0.05F, "x")
+            .visible(particlesEnabled::isEnabled));
+    private final SliderSetting particleLifetime = addSetting(new SliderSetting("Время жизни", 0.90F, 0.30F, 2.50F, 0.05F, "с")
+            .visible(particlesEnabled::isEnabled));
+    private final SliderSetting particleGravity = addSetting(new SliderSetting("Гравитация", 1.65F, 0.00F, 10.00F, 0.05F)
+            .visible(particlesEnabled::isEnabled));
+
     private final List<CircleInstance> circles = new ArrayList<>();
+    private final WorldParticleSystem particleSystem = new WorldParticleSystem();
     private @Nullable ClientLevel lastLevel;
+    private long lastFrameNanos;
     private boolean wasOnGround = true;
 
     public JumpCircles() {
-        super("JumpCircles", "Плавные светящиеся круги под игроком при прыжке", Category.EFFECTS);
+        super("JumpCircles", "Плавные светящиеся круги и партиклы под игроком при прыжке", Category.PLAYER);
     }
 
     @Override
     protected void onEnable() {
         circles.clear();
+        particleSystem.clear();
         lastLevel = null;
+        lastFrameNanos = System.nanoTime();
         Minecraft mc = Minecraft.getInstance();
         wasOnGround = mc.player == null || mc.player.onGround();
     }
@@ -83,6 +117,7 @@ public class JumpCircles extends Module {
     @Override
     protected void onDisable() {
         circles.clear();
+        particleSystem.clear();
         lastLevel = null;
     }
 
@@ -93,54 +128,26 @@ public class JumpCircles extends Module {
         ClientLevel level = mc.level;
         if (player == null || level == null) {
             circles.clear();
+            particleSystem.clear();
             lastLevel = null;
+            lastFrameNanos = System.nanoTime();
             wasOnGround = true;
             return;
         }
         if (level != lastLevel) {
             circles.clear();
+            particleSystem.clear();
             lastLevel = level;
             wasOnGround = player.onGround();
         }
 
         long nowNanos = System.nanoTime();
-        boolean onGround = player.onGround();
-        Vec3 delta = player.getDeltaMovement();
-        if (wasOnGround && !onGround && delta.y > 0.12) {
-            spawnCircle(player.getX(), player.getY() + 0.025, player.getZ(), nowNanos);
-        }
-        wasOnGround = onGround;
-
-        if (circles.isEmpty()) {
-            return;
-        }
-
-        long maxAgeNanos = (long) (duration.floatValue() * 1.0E9F);
-        Iterator<CircleInstance> it = circles.iterator();
-        while (it.hasNext()) {
-            if (nowNanos - it.next().startNanos >= maxAgeNanos) {
-                it.remove();
-            }
-        }
-        if (circles.isEmpty()) {
-            return;
-        }
+        float dt = lastFrameNanos == 0L ? 0.016F : Math.clamp((nowNanos - lastFrameNanos) / 1.0E9F, 0.001F, 0.05F);
+        lastFrameNanos = nowNanos;
 
         Color primaryCol = color.get();
         int rawBaseArgb = primaryCol.argb();
         float masterAlpha = Math.clamp(((rawBaseArgb >>> 24) / 255.0F) * opacity.floatValue(), 0.0F, 1.0F);
-        if (masterAlpha <= 0.002F) {
-            return;
-        }
-
-        float blurVal = blurStrength.floatValue();
-        float bloomVal = bloomStrength.floatValue();
-        boolean emitBlur = blurVal > 0.01F;
-        boolean emitBloom = bloomVal > 0.01F;
-        if (emitBlur) {
-            ChinaHatBlurRenderer.registerEffectParams(blurVal, bloomVal);
-        }
-
         boolean isRainbow = style.is("Радуга");
         boolean isGradient = style.is("Градиент");
         float hatBrightness = 1.0F;
@@ -153,39 +160,92 @@ public class JumpCircles extends Module {
         } else {
             secondaryArgb = primaryArgb;
         }
-        int headGlowArgb = 0xFF000000 | (ColorMath.brighter(secondaryArgb, 0.22F) & 0xFFFFFF);
-
         double timeSec = (nowNanos % 1_000_000_000_000L) / 1.0E9;
-        double timePhase = timeSec * 1.35;
+
+        boolean onGround = player.onGround();
+        Vec3 delta = player.getDeltaMovement();
+        if (wasOnGround && !onGround && delta.y > 0.12) {
+            spawnCircle(player.getX(), player.getY() + 0.025, player.getZ(), nowNanos);
+            if (particlesEnabled.isEnabled() && masterAlpha > 0.002F) {
+                int alphaMask = Math.round(masterAlpha * 255.0F) << 24;
+                particleSystem.spawnJumpBurst(
+                        player.getX(), player.getY() + 0.08, player.getZ(),
+                        particleTextures.get(),
+                        particleModes3D.get(),
+                        particleSize.floatValue(),
+                        Math.round(particleCount.floatValue()),
+                        particleLifetime.floatValue(),
+                        alphaMask | (primaryArgb & 0xFFFFFF),
+                        alphaMask | (secondaryArgb & 0xFFFFFF),
+                        isGradient,
+                        isRainbow,
+                        timeSec
+                );
+            }
+        }
+        wasOnGround = onGround;
+
+        if (!circles.isEmpty()) {
+            long maxAgeNanos = (long) (duration.floatValue() * 1.0E9F);
+            Iterator<CircleInstance> it = circles.iterator();
+            while (it.hasNext()) {
+                if (nowNanos - it.next().startNanos >= maxAgeNanos) {
+                    it.remove();
+                }
+            }
+        }
+
         Vec3 camPos = event.cameraPos();
-        float targetRadius = maxRadius.floatValue();
-        float bloomScale = Math.min(1.65F, bloomVal);
-        float blurFadeCap = Math.min(blurVal, 1.0F);
-        double invMaxAge = 1.0 / Math.max(1L, maxAgeNanos);
-
-        for (CircleInstance circle : circles) {
-            float progress = Math.clamp((float) ((nowNanos - circle.startNanos) * invMaxAge), 0.0F, 1.0F);
-            float easeOut = 1.0F - (float) Math.pow(1.0F - progress, 3.0);
-            float curRadius = targetRadius * (0.16F + 0.84F * easeOut);
-
-            float fadeIn = smoothstep(progress / 0.10F);
-            float fadeOut = (float) Math.pow(1.0F - smoothstep((progress - 0.26F) / 0.74F), 1.15);
-            float lifeAlpha = fadeIn * fadeOut;
-            if (lifeAlpha <= 0.003F) {
-                continue;
+        if (!circles.isEmpty() && masterAlpha > 0.002F) {
+            long maxAgeNanos = (long) (duration.floatValue() * 1.0E9F);
+            float blurVal = blurStrength.floatValue();
+            float bloomVal = bloomStrength.floatValue();
+            boolean emitBlur = blurVal > 0.01F;
+            boolean emitBloom = bloomVal > 0.01F;
+            if (emitBlur) {
+                ChinaHatBlurRenderer.registerEffectParams(blurVal, bloomVal);
             }
 
-            renderCircle(
-                    circle.x, circle.y, circle.z,
-                    camPos.x, camPos.y, camPos.z,
-                    curRadius, progress, lifeAlpha,
-                    primaryArgb, secondaryArgb, headGlowArgb,
-                    masterAlpha, bloomScale, blurFadeCap,
-                    timePhase + circle.phaseOffset, timeSec,
-                    isRainbow, isGradient, hatBrightness,
-                    emitBlur, emitBloom
-            );
+            int headGlowArgb = 0xFF000000 | (ColorMath.brighter(secondaryArgb, 0.22F) & 0xFFFFFF);
+            double timePhase = timeSec * 1.35;
+            float targetRadius = maxRadius.floatValue();
+            float bloomScale = Math.min(1.65F, bloomVal);
+            float blurFadeCap = Math.min(blurVal, 1.0F);
+            double invMaxAge = 1.0 / Math.max(1L, maxAgeNanos);
+
+            for (CircleInstance circle : circles) {
+                float progress = Math.clamp((float) ((nowNanos - circle.startNanos) * invMaxAge), 0.0F, 1.0F);
+                float easeOut = 1.0F - (float) Math.pow(1.0F - progress, 3.0);
+                float curRadius = targetRadius * (0.16F + 0.84F * easeOut);
+
+                float fadeIn = smoothstep(progress / 0.10F);
+                float fadeOut = (float) Math.pow(1.0F - smoothstep((progress - 0.26F) / 0.74F), 1.15);
+                float lifeAlpha = fadeIn * fadeOut;
+                if (lifeAlpha <= 0.003F) {
+                    continue;
+                }
+
+                renderCircle(
+                        circle.x, circle.y, circle.z,
+                        camPos.x, camPos.y, camPos.z,
+                        curRadius, progress, lifeAlpha,
+                        primaryArgb, secondaryArgb, headGlowArgb,
+                        masterAlpha, bloomScale, blurFadeCap,
+                        timePhase + circle.phaseOffset, timeSec,
+                        isRainbow, isGradient, hatBrightness,
+                        emitBlur, emitBloom
+                );
+            }
         }
+
+        particleSystem.updateAndRender(
+                level, camPos, dt,
+                particleSpreadForce.floatValue(),
+                particleSpreadSpeed.floatValue(),
+                particleGravity.floatValue(),
+                hatBrightness,
+                masterAlpha > 0.002F
+        );
     }
 
     private void spawnCircle(double x, double y, double z, long nowNanos) {

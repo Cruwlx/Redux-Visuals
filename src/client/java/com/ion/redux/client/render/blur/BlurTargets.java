@@ -28,6 +28,10 @@ final class BlurTargets implements AutoCloseable {
         baseHeight = main.height;
     }
 
+    TextureTarget scene() {
+        return down(0);
+    }
+
     TextureTarget down(int level) {
         return obtain(down, level, "down");
     }

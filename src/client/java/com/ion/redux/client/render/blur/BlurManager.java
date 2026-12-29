@@ -17,6 +17,7 @@ public final class BlurManager {
     private static final BlurTargets TARGETS = new BlurTargets();
     private static final Set<BlurKey> REQUESTED = new LinkedHashSet<>();
     private static boolean liveBlurRequested;
+    private static boolean sceneRequested;
 
     private BlurManager() {
     }
@@ -35,6 +36,12 @@ public final class BlurManager {
 
     public static void clearLiveBlurRequest() {
         liveBlurRequested = false;
+    }
+
+    public static GpuTextureView sceneView() {
+        sceneRequested = true;
+        TARGETS.ensure(mainTarget());
+        return TARGETS.scene().getColorTextureView();
     }
 
     public static GpuTextureView outputView(BlurKey key) {
@@ -62,13 +69,17 @@ public final class BlurManager {
     }
 
     public static void process() {
-        if (REQUESTED.isEmpty()) {
+        if (REQUESTED.isEmpty() && !sceneRequested) {
             return;
         }
         RenderTarget main = mainTarget();
         TARGETS.ensure(main);
         int depth = REQUESTED.stream().mapToInt(key -> key.type().downDepth(key.strength())).max().orElse(0);
         GpuTextureView source = main.getColorTextureView();
+        if (sceneRequested) {
+            pass(BlurPipelines.SCENE_COPY, source, TARGETS.scene());
+            sceneRequested = false;
+        }
         for (int level = 1; level <= depth; level++) {
             TextureTarget target = TARGETS.down(level);
             pass(BlurPipelines.DOWNSAMPLE, source, target);
@@ -81,6 +92,7 @@ public final class BlurManager {
     public static void close() {
         REQUESTED.clear();
         liveBlurRequested = false;
+        sceneRequested = false;
         TARGETS.close();
     }
 

@@ -18,6 +18,7 @@ public final class Fonts {
     public static final MsdfFont ICONS2 = register("icons2");
     public static final MsdfFont ICONS3 = register("icons3");
     public static final MsdfFont REDUX_ICON = register("redux_icon");
+    public static final MsdfFont DESIGN_ICONS = register("design_icons");
 
     private static MsdfFont defaultFont = MEDIUM;
 

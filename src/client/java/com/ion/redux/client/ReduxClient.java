@@ -1,5 +1,7 @@
 package com.ion.redux.client;
 
+import com.ion.redux.client.modules.other.FreeLook;
+import com.ion.redux.client.modules.other.WindowName;
 import com.ion.redux.client.clickgui.ClickGuiScreen;
 import com.ion.redux.client.core.command.FakePlayerManager;
 import com.ion.redux.client.core.config.ConfigManager;
@@ -33,6 +35,7 @@ public class ReduxClient implements ClientModInitializer {
 	private EventBus eventBus;
 	private KeyMapping clickGuiKey;
 	private ClickGuiScreen clickGuiScreen;
+	private final Set<Module> heldModules = new HashSet<>();
 	private final Set<Integer> pressedModuleKeys = new HashSet<>();
 
 	@Override
@@ -61,6 +64,8 @@ public class ReduxClient implements ClientModInitializer {
 			FakePlayerManager.tick();
 			LiteApiClient.tick();
 			Sprint.tick(client);
+			WindowName title = ModuleRegister.get(WindowName.class);
+			if (title != null && title.isEnabled()) client.updateTitle();
 			ScriptManager.onTick();
 			while (clickGuiKey.consumeClick()) {
 				if (client.gui.screen() == null) {
@@ -74,8 +79,14 @@ public class ReduxClient implements ClientModInitializer {
 				}
 			}
 
-			if (client.gui.screen() == null) {
-				Set<Integer> stillDown = new HashSet<>();
+			heldModules.removeIf(module -> {
+                if (client.gui.screen() == null && module.holdBind() && module.keyCode() > 0
+                        && InputConstants.isKeyDown(module.keyCode())) return false;
+                if (module.holdBind()) module.setEnabled(false);
+                return true;
+            });
+            if (client.gui.screen() == null) {
+                Set<Integer> stillDown = new HashSet<>();
 				for (Module module : ModuleRegister.getModules()) {
 					int key = module.keyCode();
 					if (key == InputConstants.UNKNOWN.getValue() || key <= 0) {
@@ -84,7 +95,14 @@ public class ReduxClient implements ClientModInitializer {
 					if (InputConstants.isKeyDown(key)) {
 						stillDown.add(key);
 						if (!pressedModuleKeys.contains(key)) {
-							module.toggle();
+							if (module.holdBind()) {
+                                if (!module.isEnabled() && !module.isBlockedByServer()) {
+                                    module.setEnabled(true);
+                                    heldModules.add(module);
+                                }
+                            } else {
+                                module.toggle();
+                            }
 						}
 					}
 				}
@@ -93,6 +111,7 @@ public class ReduxClient implements ClientModInitializer {
 			} else {
 				pressedModuleKeys.clear();
 			}
+			FreeLook.tick(client);
 		});
 
 		LevelRenderEvents.COLLECT_SUBMITS.register(context -> {

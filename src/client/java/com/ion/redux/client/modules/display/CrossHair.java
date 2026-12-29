@@ -1,5 +1,9 @@
 package com.ion.redux.client.modules.display;
 
+import com.ion.redux.client.gui.MenuTheme;
+import com.ion.redux.client.modules.settings.ActionSetting;
+import com.ion.redux.client.modules.settings.TextSetting;
+import java.util.BitSet;
 import com.ion.redux.client.core.event.EventTarget;
 import com.ion.redux.client.core.event.impl.EventDisplay;
 import com.ion.redux.client.modules.Category;
@@ -26,10 +30,11 @@ public class CrossHair extends Module implements HudPreviewable {
 
     private static volatile @Nullable CrossHair instance;
 
+    private static final String MODE_DRAWN = "Рисунок";
     private final ModeSetting mode = addSetting(new ModeSetting(
             "Режим",
             MODE_RECOVERY,
-            List.of(MODE_RECOVERY, MODE_SHRINK)
+            List.of(MODE_RECOVERY, MODE_SHRINK, MODE_DRAWN)
     ));
     private final ColorSetting color = addSetting(new ColorSetting(
             "Цвет",
@@ -38,7 +43,7 @@ public class CrossHair extends Module implements HudPreviewable {
     private final SliderSetting radius = addSetting(new SliderSetting(
             "Радиус",
             7.5F, 4.0F, 18.0F, 0.5F
-    ));
+    ).visible(() -> !mode.is(MODE_DRAWN)));
     private final SliderSetting thickness = addSetting(new SliderSetting(
             "Толщина",
             1.6F, 0.8F, 4.0F, 0.1F
@@ -49,11 +54,21 @@ public class CrossHair extends Module implements HudPreviewable {
     private final BooleanSetting targetAnimation = addSetting(new BooleanSetting("Анимация при наведении", true));
     private final BooleanSetting showInThirdPerson = addSetting(new BooleanSetting("Показывать в F5", false));
 
+    private final TextSetting pattern = addSetting(new TextSetting("Рисунок", "").visible(() -> false));
+    private final SliderSetting pixelSize = addSetting(new SliderSetting("Размер пикселя", 1.0F, 0.5F, 3.0F, 0.5F)
+            .visible(() -> mode.is(MODE_DRAWN)));
+    private String previousPattern;
+    private BitSet drawnPixels;
+
     private float smoothProgress = 1.0F;
     private float targetExpand;
 
     public CrossHair() {
-        super("CrossHair", "Круглый прицел с уменьшающейся линией перезарядки", Category.DISPLAY);
+        super("CrossHair", "Прицел с индикатором перезарядки и редактором рисунка", Category.INTERFACE);
+        addSetting(new ActionSetting("Редактор прицела", () -> {
+            Minecraft client = Minecraft.getInstance();
+            client.gui.setScreen(new CrosshairEditor(client.gui.screen(), pattern));
+        }).visible(() -> mode.is(MODE_DRAWN)));
         instance = this;
         setEnabled(true);
     }
@@ -85,6 +100,12 @@ public class CrossHair extends Module implements HudPreviewable {
             if (!(mc.hitResult instanceof EntityHitResult)) {
                 return;
             }
+        }
+
+        if (mode.is(MODE_DRAWN)) {
+            drawPattern(event.graphics(), DisplayUtil.width() * 0.5F, DisplayUtil.height() * 0.5F,
+                    pixelSize.floatValue(), 1);
+            return;
         }
 
         float dt = AppleGlass.beginFrame();
@@ -166,6 +187,21 @@ public class CrossHair extends Module implements HudPreviewable {
         }
     }
 
+    private void drawPattern(GuiGraphicsExtractor graphics, float cx, float cy, float pixel, float alpha) {
+        String value = pattern.get();
+        if (!value.equals(previousPattern)) {
+            drawnPixels = CrosshairEditor.decode(value);
+            previousPattern = value;
+        }
+        float offset = CrosshairEditor.GRID * pixel * 0.5F;
+        Color ink = MenuTheme.accent().multiplyAlpha(alpha);
+        for (int i = drawnPixels.nextSetBit(0); i >= 0; i = drawnPixels.nextSetBit(i + 1)) {
+            float x = cx - offset + i % CrosshairEditor.GRID * pixel;
+            float y = cy - offset + i / CrosshairEditor.GRID * pixel;
+            Render2DUtils.drawRoundedRect(graphics, x, y, pixel, pixel, 0, ink);
+        }
+    }
+
     @Override
     public float previewHeight() {
         return 46.0F;
@@ -175,6 +211,10 @@ public class CrossHair extends Module implements HudPreviewable {
     public void renderPreview(GuiGraphicsExtractor graphics, float x, float y, float width, float height, float alpha, float dt) {
         float cx = x + width * 0.5F;
         float cy = y + height * 0.5F;
+        if (mode.is(MODE_DRAWN)) {
+            drawPattern(graphics, cx, cy, Math.min(pixelSize.floatValue(), height / CrosshairEditor.GRID), alpha);
+            return;
+        }
         boolean shrinkMode = mode.is(MODE_SHRINK);
         float cycle = (System.nanoTime() / 1.0E9F) % 1.4F / 1.4F;
         float cooldown = Math.clamp(cycle, 0.15F, 1.0F);

@@ -1,6 +1,6 @@
 package com.ion.redux.client.mixin.render;
 
-import com.ion.redux.client.modules.display.AppleKeystrokes;
+import com.ion.redux.client.modules.other.FreeLook;
 import com.ion.redux.client.modules.display.HudDragManager;
 import com.ion.redux.client.modules.other.Zoom;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -29,9 +29,6 @@ public abstract class MouseHandlerMixin {
         int button = buttonInfo.button();
         if (button == InputConstants.MOUSE_BUTTON_LEFT) {
             HudDragManager.setLeftHeld(action == InputConstants.PRESS);
-        }
-        if (action == InputConstants.PRESS && Minecraft.getInstance().gui.screen() == null) {
-            AppleKeystrokes.recordMouseClick(button);
         }
     }
 
@@ -66,6 +63,8 @@ public abstract class MouseHandlerMixin {
     )
     private void redux$scaleZoomSensitivity(LocalPlayer player, double yawDelta, double pitchDelta) {
         double mult = Zoom.getSensitivityMultiplier();
-        player.turn(yawDelta * mult, pitchDelta * mult);
+        if (!FreeLook.turn(player, yawDelta * mult, pitchDelta * mult)) {
+            player.turn(yawDelta * mult, pitchDelta * mult);
+        }
     }
 }
