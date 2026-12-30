@@ -1,5 +1,7 @@
 package com.ion.redux.client.mixin.gui;
 
+import com.ion.redux.client.gui.MenuBackgroundRenderer;
+
 import com.ion.redux.client.gui.MenuTheme;
 import com.ion.redux.client.render.Render2DUtils;
 import com.ion.redux.client.render.blur.BlurType;
@@ -23,6 +25,7 @@ public abstract class AbstractSelectionListMixin extends AbstractWidget {
 
     @Inject(method = "extractListBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V", at = @At("HEAD"), cancellable = true)
     private void redux$drawGlassListBg(GuiGraphicsExtractor graphics, CallbackInfo ci) {
+        if (MenuBackgroundRenderer.usesVanillaMenu()) return;
         ci.cancel();
         float x = this.getX();
         float y = this.getY();
@@ -39,6 +42,7 @@ public abstract class AbstractSelectionListMixin extends AbstractWidget {
 
     @Inject(method = "extractListSeparators(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V", at = @At("HEAD"), cancellable = true)
     private void redux$drawHairlineSeparators(GuiGraphicsExtractor graphics, CallbackInfo ci) {
+        if (MenuBackgroundRenderer.usesVanillaMenu()) return;
         ci.cancel();
     }
 
@@ -49,6 +53,7 @@ public abstract class AbstractSelectionListMixin extends AbstractWidget {
     )
     private void redux$drawGlassSelection(GuiGraphicsExtractor graphics, @Coerce LayoutElement entry,
                                           int outlineColor, CallbackInfo ci) {
+        if (MenuBackgroundRenderer.usesVanillaMenu()) return;
         ci.cancel();
         float x = entry.getX();
         float y = entry.getY();

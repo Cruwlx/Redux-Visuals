@@ -2,6 +2,7 @@
 #extension GL_ARB_separate_shader_objects : require
 
 #include <minecraft:dynamictransforms.glsl>
+#include <redux:hand_smoke.glsl>
 
 uniform sampler2D Sampler0;
 uniform sampler2D Sampler1;
@@ -11,11 +12,6 @@ layout(location = 0) in vec2 texCoord;
 
 layout(location = 0) out vec4 fragColor;
 
-float evalNeonWave1(vec2 uv, float timeSec) {
-    return 0.065 * sin(uv.y * 24.0 - timeSec * 3.4 + uv.x * 11.0)
-         + 0.030 * cos(uv.y * 41.0 + timeSec * 2.3);
-}
-
 void main() {
     vec2 maskSize = vec2(textureSize(Sampler1, 0));
     vec2 uv = gl_FragCoord.xy / maskSize;
@@ -24,14 +20,14 @@ void main() {
 
     float blurStrength = TextureMat[0].x;
     float masterAlpha = TextureMat[0].y;
-    float neonMode = TextureMat[0].z;
+    float smokeMode = TextureMat[0].z;
     float timeSec = TextureMat[0].w;
 
     float maskCov;
-    if (neonMode > 0.5) {
+    if (smokeMode > 0.5) {
         float b = clamp(texture(Sampler2, clampedUv).r, 0.0, 1.0);
-        float iso1 = clamp(0.49 + evalNeonWave1(uv, timeSec), 0.14, 0.86);
-        maskCov = smoothstep(iso1 - 0.028, iso1 + 0.032, b);
+        float iso1 = smokeProfile(uv, texel, b, timeSec).x;
+        maskCov = smokeCoverage(b, iso1);
     } else {
         vec2 aaStep = texel * 1.15;
         float a0 = texture(Sampler1, clampedUv).a;

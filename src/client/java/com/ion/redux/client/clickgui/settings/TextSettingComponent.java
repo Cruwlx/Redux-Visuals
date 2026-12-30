@@ -1,6 +1,7 @@
 package com.ion.redux.client.clickgui.settings;
 
 import com.ion.redux.client.clickgui.ModuleComponent;
+import com.ion.redux.client.clickgui.GuiTheme;
 import com.ion.redux.client.gui.MenuTheme;
 import com.ion.redux.client.mixin.gui.EditBoxSelectionAccessor;
 import com.ion.redux.client.modules.settings.TextSetting;
@@ -19,6 +20,7 @@ public final class TextSettingComponent extends SettingComponent<TextSetting> {
     private static final float FIELD_HEIGHT = MenuTheme.SPACE_4;
     private final EditBox input;
     private float scroll;
+    private float hoverProgress;
     private String composition = "";
     private long blinkStart;
     private long insertedAt;
@@ -52,8 +54,9 @@ public final class TextSettingComponent extends SettingComponent<TextSetting> {
         float textWidth = Math.max(1, width - MenuTheme.SPACE_4);
         float cy = y + FIELD_HEIGHT * 0.5F;
         boolean focused = input.isFocused();
+        hoverProgress = GuiTheme.updateHover(hoverProgress, isHovered(mouseX, mouseY), dt);
         var fill = focused ? MenuTheme.SURFACE_INPUT_FOCUS
-                : isHovered(mouseX, mouseY) ? MenuTheme.SURFACE_CONTROL_HOVER : MenuTheme.SURFACE_INPUT;
+                : MenuTheme.SURFACE_INPUT.lerp(MenuTheme.SURFACE_CONTROL_HOVER, hoverProgress);
         Render2DUtils.drawRoundedRect(graphics, left, y, fieldWidth, FIELD_HEIGHT,
                 MenuTheme.RADIUS_SMALL, fill.multiplyAlpha(alpha));
 

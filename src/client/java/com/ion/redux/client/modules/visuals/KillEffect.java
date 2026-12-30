@@ -66,6 +66,9 @@ public class KillEffect extends Module {
 
     private static volatile @Nullable KillEffect instance;
 
+    private final ModeSetting glowStyle = addSetting(new ModeSetting(
+            "Свечение", "Классика", List.of("Классика", Render3DUtils.BLOOM)
+    ));
     private final ModeSetting mode = addSetting(new ModeSetting(
             "Режим",
             MODE_CUBES,
@@ -182,7 +185,7 @@ public class KillEffect extends Module {
         float bloomVal = bloom.floatValue();
         int primary = 0xFF000000 | (color.get().argb() & 0xFFFFFF);
         int secondary = resolveSecondaryArgb(primary);
-        Identifier glowTex = Render3DUtils.resolveGlowTexture();
+        Identifier glowTex = Render3DUtils.resolveGlowTexture(glowStyle.get());
         Identifier sakuraTex = Render3DUtils.resolveAssetTexture(SAKURA_TEX_KEY, SAKURA_TEX_PATH);
         Identifier sparkTex = Render3DUtils.resolveAssetTexture(SPARK_TEX_KEY, SPARK_TEX_PATH);
 

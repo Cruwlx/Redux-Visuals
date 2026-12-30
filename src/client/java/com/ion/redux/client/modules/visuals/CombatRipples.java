@@ -1,6 +1,8 @@
 package com.ion.redux.client.modules.visuals;
 
+import com.ion.redux.client.render.Render3DUtils;
 import com.ion.redux.client.core.event.EventTarget;
+import java.util.List;
 import com.ion.redux.client.core.event.impl.EventAttack;
 import com.ion.redux.client.core.event.impl.EventRender3D;
 import com.ion.redux.client.gui.MenuTheme;
@@ -20,6 +22,9 @@ import net.minecraft.world.phys.Vec3;
 public final class CombatRipples extends Module {
     private static final Identifier RIPPLE = Identifier.fromNamespaceAndPath("redux", "textures/effects/combat_ripple.png");
     private static final String DEFAULT_TEXTURE = "Собственная";
+    private final ModeSetting glowStyle = addSetting(new ModeSetting(
+            "Свечение", "Классика", List.of("Классика", Render3DUtils.BLOOM)
+    ));
     private final ModeSetting texture = addSetting(new ModeSetting("Текстура", DEFAULT_TEXTURE,
             MarkerTextures.withDefault(DEFAULT_TEXTURE)));
     private final SliderSetting radius = addSetting(new SliderSetting("Радиус волны", 1.2F, 0.5F, 2.5F, 0.05F));
@@ -68,7 +73,7 @@ public final class CombatRipples extends Module {
                 float waveLifetime = lifetime * (1 - delay);
                 float opacity = TargetESP.hitAlpha(t * waveLifetime, waveLifetime);
                 WorldDecal.draw(sprite, ripple.pos().add(0, wave * 0.004, 0),
-                        size, size, (wave % 2 == 0 ? 1 : -1) * t * rotation.floatValue(), accent.multiplyAlpha(opacity));
+                        size, size, (wave % 2 == 0 ? 1 : -1) * t * rotation.floatValue(), accent.multiplyAlpha(opacity), glowStyle.get());
             }
         }
     }

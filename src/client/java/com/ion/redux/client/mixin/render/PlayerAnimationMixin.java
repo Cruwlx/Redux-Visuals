@@ -1,6 +1,5 @@
 package com.ion.redux.client.mixin.render;
 
-import com.ion.redux.client.modules.visuals.Animations;
 import com.ion.redux.client.modules.visuals.BabyBoy;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
@@ -23,6 +22,5 @@ abstract class PlayerAnimationMixin {
             model.head.yScale *= 1.26F;
             model.head.zScale *= 1.26F;
         }
-        Animations.apply(model, avatar);
     }
 }

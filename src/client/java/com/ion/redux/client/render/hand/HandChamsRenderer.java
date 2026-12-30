@@ -140,7 +140,6 @@ public final class HandChamsRenderer {
     private static final Vector4f SCRATCH_COLOR = new Vector4f();
     private static final Vector4f SCRATCH_COL = new Vector4f();
 
-    private static boolean activeForPass;
     private static boolean redirectedThisPass;
 
     private static int baseWidth;
@@ -150,46 +149,55 @@ public final class HandChamsRenderer {
     private HandChamsRenderer() {
     }
 
-    public static void beginPass(RenderTarget mainTarget) {
-        redirectedThisPass = false;
-        activeForPass = HandChams.shouldApplyCurrentHand() || HandTrail.isActive();
-        if (!activeForPass) {
-            return;
-        }
-        ensureTargets(mainTarget);
-        if (maskTarget == null) {
-            activeForPass = false;
-        }
-    }
-
-    public static @Nullable GpuTextureView acquireRedirectTarget() {
-        if (!activeForPass || maskTarget == null) {
+    public static @Nullable GpuTextureView captureHandPass(RenderTarget mainTarget) {
+        HandChams mod = HandChams.getInstance();
+        boolean chamsActive = mod != null && HandChams.shouldApplyCurrentHand() && mod.resolveMasterAlpha() > 0.002F;
+        if (!chamsActive && !HandTrail.isActive()) {
             return null;
         }
-        redirectedThisPass = true;
-        return maskTarget.getColorTextureView();
+        ensureTargets(mainTarget);
+        GpuTextureView maskView = maskTarget == null ? null : maskTarget.getColorTextureView();
+        redirectedThisPass = maskView != null;
+        return maskView;
     }
 
     public static void finishPass(RenderTarget mainTarget, CameraRenderState camera) {
-        boolean shouldComposite = activeForPass && redirectedThisPass && maskTarget != null;
-        activeForPass = false;
+        boolean shouldComposite = redirectedThisPass && maskTarget != null;
         redirectedThisPass = false;
         if (!shouldComposite) {
+            if (camera.isFirstPerson) {
+                HandTrailRenderer.reset();
+            }
             return;
         }
 
+        composite(mainTarget, camera, true);
+    }
+
+    static GpuTextureView thirdPersonMask(RenderTarget mainTarget) {
+        ensureTargets(mainTarget);
+        return maskTarget.getColorTextureView();
+    }
+
+    static void compositeThirdPerson(RenderTarget mainTarget, CameraRenderState camera) {
+        SharedPostTargets.invalidateWorldBlur();
+        composite(mainTarget, camera, false);
+    }
+
+    private static void composite(RenderTarget mainTarget, CameraRenderState camera, boolean firstPerson) {
         float timeSec = (float) ((System.nanoTime() % 1_000_000_000_000L) / 1.0E9);
         boolean trailActive = HandTrail.isActive();
         HandChams mod = HandChams.getInstance();
-        boolean chamsActive = HandChams.shouldApplyCurrentHand() && mod != null && mod.resolveMasterAlpha() > 0.002F;
+        boolean chamsActive = firstPerson
+                ? mod != null && HandChams.shouldApplyCurrentHand() && mod.resolveMasterAlpha() > 0.002F
+                : HandChams.affectsThirdPersonArms();
         int chamsMode = chamsActive ? mod.chamsModeIndex() : HandChams.MODE_INDEX_CLASSIC;
-        boolean neonMode = chamsActive && mod.isNeonOutline();
+        boolean smokeMode = false;
         float bloomVal = chamsActive ? mod.bloomStrength() : 0.0F;
         float animTimeSec = chamsActive ? (timeSec * mod.animSpeed()) : timeSec;
 
-        boolean needSdfField = (chamsActive && (chamsMode > HandChams.MODE_INDEX_CLASSIC || bloomVal > 0.01F || neonMode))
-                || (trailActive && neonMode);
-        float sdfCaptureStrength = (neonMode || chamsMode > HandChams.MODE_INDEX_CLASSIC)
+        boolean needSdfField = chamsActive && (chamsMode > HandChams.MODE_INDEX_CLASSIC || bloomVal > 0.01F || smokeMode);
+        float sdfCaptureStrength = (smokeMode || chamsMode > HandChams.MODE_INDEX_CLASSIC)
                 ? Math.max(bloomVal, 0.85F)
                 : bloomVal;
         TextureTarget bloomOut = needSdfField
@@ -197,7 +205,7 @@ public final class HandChamsRenderer {
                 : null;
 
         if (trailActive) {
-            HandTrailRenderer.render(mainTarget, maskTarget, bloomOut, camera, neonMode, timeSec);
+            HandTrailRenderer.render(mainTarget, maskTarget, bloomOut, camera, smokeMode, smokeMode ? animTimeSec : timeSec);
         }
 
         if (chamsActive) {
@@ -217,21 +225,21 @@ public final class HandChamsRenderer {
                 int glassLevels = blurVal < 0.35F ? 1 : (blurVal < 1.15F ? 2 : 3);
                 TextureTarget glassBlur = SharedPostTargets.captureLiquidGlassBlur(mainTarget, glassLevels);
                 if (glassBlur != null) {
-                    renderBackdropPass(mainTarget, glassBlur, sdfView, blurVal, masterAlpha, neonMode, animTimeSec, 0.0F);
+                    renderBackdropPass(mainTarget, glassBlur, sdfView, blurVal, masterAlpha, smokeMode, animTimeSec, 0.0F);
                 }
             } else if (blurVal > 0.01F) {
                 TextureTarget worldBlur = SharedPostTargets.captureWorldBlur(mainTarget, blurVal >= 0.55F, true);
                 if (worldBlur != null) {
                     if (chamsMode == HandChams.MODE_INDEX_ASCII) {
-                        renderBackdropPass(mainTarget, worldBlur, sdfView, blurVal, masterAlpha, neonMode, animTimeSec, 1.0F);
+                        renderBackdropPass(mainTarget, worldBlur, sdfView, blurVal, masterAlpha, smokeMode, animTimeSec, 1.0F);
                     } else {
-                        renderBlurPass(mainTarget, worldBlur, sdfView, blurVal, masterAlpha, neonMode, animTimeSec);
+                        renderBlurPass(mainTarget, worldBlur, sdfView, blurVal, masterAlpha, smokeMode, animTimeSec);
                     }
                 }
             }
             if (detailMix > 0.005F && chamsMode != HandChams.MODE_INDEX_ASCII) {
                 // Cap overlay alpha so high Detail never fully erases Blur or Liquid Glass refraction beneath.
-                renderDetailPass(mainTarget, sdfView, detailMix * 0.55F * masterAlpha, neonMode, animTimeSec);
+                renderDetailPass(mainTarget, sdfView, detailMix * 0.55F * masterAlpha, smokeMode, animTimeSec);
             }
             float effectiveFill = switch (chamsMode) {
                 case HandChams.MODE_INDEX_SHADER -> 0.78F;
@@ -261,7 +269,7 @@ public final class HandChamsRenderer {
                     );
                 }
             }
-        } else if (trailActive) {
+        } else if (firstPerson) {
             HandTrailRenderer.drawVanillaHandOverTrail(mainTarget, maskTarget);
         }
     }
@@ -272,14 +280,14 @@ public final class HandChamsRenderer {
             GpuTextureView sdfView,
             float blurStrength,
             float masterAlpha,
-            boolean neonMode,
+            boolean smokeMode,
             float timeSec
     ) {
         if (maskTarget == null) {
             return;
         }
         BLUR_MAT.identity();
-        BLUR_MAT.setColumn(0, SCRATCH_COL.set(blurStrength, masterAlpha, neonMode ? 1.0F : 0.0F, timeSec));
+        BLUR_MAT.setColumn(0, SCRATCH_COL.set(blurStrength, masterAlpha, smokeMode ? 1.0F : 0.0F, timeSec));
         BLUR_MAT.setColumn(3, SCRATCH_COL.set(1.0F, 0.0F, 0.0F, 1.0F));
         GpuBufferSlice dynamicTransforms = RenderSystem.getDynamicUniforms()
                 .writeTransform(IDENTITY_MAT, ONE_COLOR, ZERO_OFFSET, BLUR_MAT);
@@ -306,7 +314,7 @@ public final class HandChamsRenderer {
             GpuTextureView sdfView,
             float blurStrength,
             float masterAlpha,
-            boolean neonMode,
+            boolean smokeMode,
             float timeSec,
             float backdropMode
     ) {
@@ -315,7 +323,7 @@ public final class HandChamsRenderer {
         }
         SCRATCH_OFFSET.set(backdropMode, 0.0F, 0.0F);
         BLUR_MAT.identity();
-        BLUR_MAT.setColumn(0, SCRATCH_COL.set(blurStrength, masterAlpha, neonMode ? 1.0F : 0.0F, timeSec));
+        BLUR_MAT.setColumn(0, SCRATCH_COL.set(blurStrength, masterAlpha, smokeMode ? 1.0F : 0.0F, timeSec));
         GpuBufferSlice dynamicTransforms = RenderSystem.getDynamicUniforms()
                 .writeTransform(IDENTITY_MAT, ONE_COLOR, SCRATCH_OFFSET, BLUR_MAT);
         GpuSampler linearSampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
@@ -339,7 +347,7 @@ public final class HandChamsRenderer {
             RenderTarget mainTarget,
             GpuTextureView sdfView,
             float detailAlpha,
-            boolean neonMode,
+            boolean smokeMode,
             float timeSec
     ) {
         if (maskTarget == null) {
@@ -347,7 +355,7 @@ public final class HandChamsRenderer {
         }
         SCRATCH_COLOR.set(1.0F, 1.0F, 1.0F, detailAlpha);
         DETAIL_MAT.identity();
-        DETAIL_MAT.setColumn(0, SCRATCH_COL.set(neonMode ? 1.0F : 0.0F, timeSec, 0.0F, 0.0F));
+        DETAIL_MAT.setColumn(0, SCRATCH_COL.set(smokeMode ? 1.0F : 0.0F, timeSec, 0.0F, 0.0F));
         GpuBufferSlice dynamicTransforms = RenderSystem.getDynamicUniforms()
                 .writeTransform(IDENTITY_MAT, SCRATCH_COLOR, ZERO_OFFSET, DETAIL_MAT);
         GpuSampler linearSampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
@@ -535,7 +543,6 @@ public final class HandChamsRenderer {
     }
 
     public static void close() {
-        activeForPass = false;
         redirectedThisPass = false;
         destroyTargets();
         HandTrailRenderer.close();

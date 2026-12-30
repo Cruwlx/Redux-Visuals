@@ -56,7 +56,7 @@ public final class SliderSettingComponent extends SettingComponent<SliderSetting
         float speed = Math.min(1.0F, dt * 18.0F);
         visualProgress += (setting.normalized() - visualProgress) * speed;
         boolean hovered = isHovered(mouseX, mouseY) || dragging;
-        hoverProgress += ((hovered ? 1.0F : 0.0F) - hoverProgress) * speed;
+        hoverProgress = GuiTheme.updateHover(hoverProgress, hovered, dt);
 
         float padX = SettingUiHelper.PAD_X;
         float textAlpha = alpha * GuiTheme.SETTING_OPACITY;
@@ -83,7 +83,7 @@ public final class SliderSettingComponent extends SettingComponent<SliderSetting
         );
 
         Render2DUtils.drawRoundedRect(graphics, badgeX, badgeY, badgeW, BADGE_H, BADGE_RADIUS,
-                GuiTheme.surfaceControl(hovered).multiplyAlpha(alpha));
+                GuiTheme.surfaceControl(false).lerp(GuiTheme.surfaceControl(true), hoverProgress).multiplyAlpha(alpha));
         valueScroll.draw(
                 graphics, valueText,
                 badgeX + BADGE_PAD_X, badgeY, Math.max(4.0F, badgeW - BADGE_PAD_X * 2.0F), BADGE_H,

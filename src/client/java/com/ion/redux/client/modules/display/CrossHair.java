@@ -1,6 +1,5 @@
 package com.ion.redux.client.modules.display;
 
-import com.ion.redux.client.gui.MenuTheme;
 import com.ion.redux.client.modules.settings.ActionSetting;
 import com.ion.redux.client.modules.settings.TextSetting;
 import java.util.BitSet;
@@ -43,15 +42,15 @@ public class CrossHair extends Module implements HudPreviewable {
     private final SliderSetting radius = addSetting(new SliderSetting(
             "Радиус",
             7.5F, 4.0F, 18.0F, 0.5F
-    ).visible(() -> !mode.is(MODE_DRAWN)));
+    ).visible(this::isArcMode));
     private final SliderSetting thickness = addSetting(new SliderSetting(
             "Толщина",
             1.6F, 0.8F, 4.0F, 0.1F
-    ));
-    private final BooleanSetting additive = addSetting(new BooleanSetting("Аддитивный блендинг", true));
-    private final BooleanSetting roundCaps = addSetting(new BooleanSetting("Закруглённые края", true));
-    private final BooleanSetting centerDot = addSetting(new BooleanSetting("Точка в центре", false));
-    private final BooleanSetting targetAnimation = addSetting(new BooleanSetting("Анимация при наведении", true));
+    ).visible(this::isArcMode));
+    private final BooleanSetting additive = addSetting(new BooleanSetting("Аддитивный блендинг", true).visible(this::isArcMode));
+    private final BooleanSetting roundCaps = addSetting(new BooleanSetting("Закруглённые края", true).visible(this::isArcMode));
+    private final BooleanSetting centerDot = addSetting(new BooleanSetting("Точка в центре", false).visible(this::isArcMode));
+    private final BooleanSetting targetAnimation = addSetting(new BooleanSetting("Анимация при наведении", true).visible(this::isArcMode));
     private final BooleanSetting showInThirdPerson = addSetting(new BooleanSetting("Показывать в F5", false));
 
     private final TextSetting pattern = addSetting(new TextSetting("Рисунок", "").visible(() -> false));
@@ -67,10 +66,14 @@ public class CrossHair extends Module implements HudPreviewable {
         super("CrossHair", "Прицел с индикатором перезарядки и редактором рисунка", Category.INTERFACE);
         addSetting(new ActionSetting("Редактор прицела", () -> {
             Minecraft client = Minecraft.getInstance();
-            client.gui.setScreen(new CrosshairEditor(client.gui.screen(), pattern));
+            client.gui.setScreen(new CrosshairEditor(client.gui.screen(), pattern, color));
         }).visible(() -> mode.is(MODE_DRAWN)));
         instance = this;
         setEnabled(true);
+    }
+
+    private boolean isArcMode() {
+        return !mode.is(MODE_DRAWN);
     }
 
     public static boolean shouldHideVanilla() {
@@ -194,7 +197,7 @@ public class CrossHair extends Module implements HudPreviewable {
             previousPattern = value;
         }
         float offset = CrosshairEditor.GRID * pixel * 0.5F;
-        Color ink = MenuTheme.accent().multiplyAlpha(alpha);
+        Color ink = color.get().multiplyAlpha(alpha);
         for (int i = drawnPixels.nextSetBit(0); i >= 0; i = drawnPixels.nextSetBit(i + 1)) {
             float x = cx - offset + i % CrosshairEditor.GRID * pixel;
             float y = cy - offset + i / CrosshairEditor.GRID * pixel;

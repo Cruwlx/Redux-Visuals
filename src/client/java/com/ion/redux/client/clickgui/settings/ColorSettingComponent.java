@@ -44,13 +44,21 @@ public final class ColorSettingComponent extends SettingComponent<ColorSetting> 
     }
 
     private final SettingUiHelper.ScrollState labelScroll = new SettingUiHelper.ScrollState();
+    private final boolean allowAlpha;
     private boolean pickerOpen;
     private float pickerProgress;
     private float hoverProgress;
+    private float themeHover;
+    private float customHover;
     private DragTarget dragTarget = DragTarget.NONE;
 
     public ColorSettingComponent(ColorSetting setting) {
+        this(setting, true);
+    }
+
+    public ColorSettingComponent(ColorSetting setting, boolean allowAlpha) {
         super(setting);
+        this.allowAlpha = allowAlpha;
     }
 
     private float headerHeight() {
@@ -58,6 +66,7 @@ public final class ColorSettingComponent extends SettingComponent<ColorSetting> 
     }
 
     private float currentPickerHeight() {
+        if (!allowAlpha) return HUE_TOP + BAR_HEIGHT + MenuTheme.SPACE_1;
         return setting.isUseThemeColor() ? ALPHA_ONLY_PICKER_HEIGHT : FULL_PICKER_HEIGHT;
     }
 
@@ -96,7 +105,7 @@ public final class ColorSettingComponent extends SettingComponent<ColorSetting> 
         }
 
         boolean headerHovered = isHeaderHovered(mouseX, mouseY);
-        hoverProgress += ((headerHovered || pickerOpen ? 1.0F : 0.0F) - hoverProgress) * Math.min(1.0F, dt * 14.0F);
+        hoverProgress = GuiTheme.updateHover(hoverProgress, headerHovered || pickerOpen, dt);
 
         if (alpha <= 0.02F) {
             return;
@@ -122,7 +131,7 @@ public final class ColorSettingComponent extends SettingComponent<ColorSetting> 
         renderPreviewSquare(graphics, squareX, squareY, effectiveAlpha);
 
         if (themeAllowed) {
-            renderModePills(graphics, x + padX, controlsCenterY, mouseX, mouseY, effectiveAlpha);
+            renderModePills(graphics, x + padX, controlsCenterY, mouseX, mouseY, effectiveAlpha, dt);
         }
 
         if (pickerProgress > 0.01F) {
@@ -149,21 +158,26 @@ public final class ColorSettingComponent extends SettingComponent<ColorSetting> 
     }
 
     private void renderModePills(GuiGraphicsExtractor graphics, float leftX, float centerY,
-                                 float mouseX, float mouseY, float alpha) {
+                                 float mouseX, float mouseY, float alpha, float dt) {
         float pillY = centerY - PILL_HEIGHT * 0.5F;
         float themeW = pillWidth("Тема");
         float customW = pillWidth("Свой");
         float customX = leftX + themeW + 2.5F;
 
         boolean useTheme = setting.isUseThemeColor();
-        drawModePill(graphics, leftX, pillY, themeW, PILL_HEIGHT, centerY, "Тема", useTheme, mouseX, mouseY, alpha);
-        drawModePill(graphics, customX, pillY, customW, PILL_HEIGHT, centerY, "Свой", !useTheme, mouseX, mouseY, alpha);
+        themeHover = GuiTheme.updateHover(themeHover,
+                MenuTheme.hit(mouseX, mouseY, leftX, pillY, themeW, PILL_HEIGHT), dt);
+        customHover = GuiTheme.updateHover(customHover,
+                MenuTheme.hit(mouseX, mouseY, customX, pillY, customW, PILL_HEIGHT), dt);
+        drawModePill(graphics, leftX, pillY, themeW, PILL_HEIGHT, centerY, "Тема", useTheme, themeHover, alpha);
+        drawModePill(graphics, customX, pillY, customW, PILL_HEIGHT, centerY, "Свой", !useTheme, customHover, alpha);
     }
 
     private void drawModePill(GuiGraphicsExtractor graphics, float px, float py, float pw, float ph,
-                              float centerY, String text, boolean active, float mouseX, float mouseY, float alpha) {
-        boolean hovered = mouseX >= px && mouseX <= px + pw && mouseY >= py && mouseY <= py + ph;
-        Color bg = (active ? GuiTheme.accentColor() : GuiTheme.surfaceControl(hovered)).multiplyAlpha(alpha);
+                              float centerY, String text, boolean active, float hover, float alpha) {
+        Color fill = active ? GuiTheme.accentColor().brighter(0.10F * hover)
+                : GuiTheme.surfaceControl(false).lerp(GuiTheme.surfaceControl(true), hover);
+        Color bg = fill.multiplyAlpha(alpha);
         Color fg = (active ? GuiTheme.accentInk() : GuiTheme.textSecondary()).multiplyAlpha(alpha);
         Render2DUtils.drawRoundedRect(graphics, px, py, pw, ph, PILL_RADIUS, bg);
         Render2DUtils.text(MenuTheme.FONT, text, px + pw * 0.5F, centerY, SettingUiHelper.TEXT_SIZE)
@@ -174,6 +188,11 @@ public final class ColorSettingComponent extends SettingComponent<ColorSetting> 
     }
 
     private void renderPreviewSquare(GuiGraphicsExtractor graphics, float sx, float sy, float alpha) {
+        if (!allowAlpha) {
+            Render2DUtils.drawRoundedRect(graphics, sx, sy, SQUARE_SIZE, SQUARE_SIZE,
+                    MenuTheme.SPACE_1, setting.opaqueColor().multiplyAlpha(alpha));
+            return;
+        }
         Render2DUtils.drawRoundedRect(graphics, sx, sy, SQUARE_SIZE, SQUARE_SIZE, 2.8F,
                 checkerDark().multiplyAlpha(alpha));
         float half = (SQUARE_SIZE - 2.0F) * 0.5F;
@@ -231,7 +250,9 @@ public final class ColorSettingComponent extends SettingComponent<ColorSetting> 
         Render2DUtils.drawCircle(graphics, hueKnobX, hueKnobY, 1.7F,
                 Color.hsb(setting.hue(), 1.0F, 1.0F).multiplyAlpha(alpha));
 
-        renderAlphaSlider(graphics, boxX, ALPHA_TOP, innerWidth, setting.opaqueColor(), alpha);
+        if (allowAlpha) {
+            renderAlphaSlider(graphics, boxX, ALPHA_TOP, innerWidth, setting.opaqueColor(), alpha);
+        }
     }
 
     private void renderAlphaSlider(GuiGraphicsExtractor graphics, float boxX, float barY,
@@ -337,7 +358,7 @@ public final class ColorSettingComponent extends SettingComponent<ColorSetting> 
             }
 
             float alphaTop = pickerOriginY + ALPHA_TOP;
-            if (mouseX >= innerX - 2.0F && mouseX <= innerX + innerWidth + 2.0F
+            if (allowAlpha && mouseX >= innerX - 2.0F && mouseX <= innerX + innerWidth + 2.0F
                     && mouseY >= alphaTop - 3.0F && mouseY <= alphaTop + BAR_HEIGHT + 3.0F) {
                 dragTarget = DragTarget.ALPHA_BAR;
                 updateAlpha(mouseX);

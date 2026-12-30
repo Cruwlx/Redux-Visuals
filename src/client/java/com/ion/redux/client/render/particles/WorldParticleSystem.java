@@ -3,7 +3,6 @@ package com.ion.redux.client.render.particles;
 import com.ion.redux.client.render.Render3DUtils;
 import com.ion.redux.client.render.color.ColorMath;
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -250,28 +249,44 @@ public final class WorldParticleSystem {
     public void updateAndRender(@Nullable ClientLevel level, Vec3 camPos, float dt,
                                 float spreadForce, float spreadSpeed, float gravity,
                                 float skyBrightness, boolean shouldRender) {
+        updateAndRender(level, camPos, dt, spreadForce, spreadSpeed, gravity, skyBrightness, shouldRender, "Классика");
+    }
+
+    public void updateAndRender(@Nullable ClientLevel level, Vec3 camPos, float dt,
+                                float spreadForce, float spreadSpeed, float gravity,
+                                float skyBrightness, boolean shouldRender, @Nullable String glowMode) {
         if (particles.isEmpty()) {
             return;
         }
 
         float motionDt = dt * spreadSpeed;
+        double horizDrag = Math.exp((-1.85 / Math.max(0.10, spreadForce)) * motionDt);
+        double vertDrag = Math.exp(-1.85 * motionDt);
+        double directionBlend = 1.0 - Math.exp(-12.0 * dt);
         boolean hasTextured = false;
 
-        Iterator<WorldParticle> it = particles.iterator();
-        while (it.hasNext()) {
-            WorldParticle p = it.next();
-            if (!p.update(level, dt, motionDt, gravity, spreadForce)) {
-                it.remove();
-            } else if (p.kind == ParticleKind.TEXTURED) {
-                hasTextured = true;
+        int size = particles.size();
+        int liveCount = 0;
+        for (int i = 0; i < size; i++) {
+            WorldParticle particle = particles.get(i);
+            if (!particle.update(level, dt, motionDt, gravity, horizDrag, vertDrag, directionBlend)) {
+                continue;
             }
+            if (liveCount != i) {
+                particles.set(liveCount, particle);
+            }
+            liveCount++;
+            hasTextured |= particle.kind == ParticleKind.TEXTURED;
         }
-        if (particles.isEmpty() || !shouldRender) {
+        if (liveCount < size) {
+            particles.subList(liveCount, size).clear();
+        }
+        if (liveCount == 0 || !shouldRender) {
             return;
         }
 
-        if (hasTextured) {
-            Identifier glowTex = Render3DUtils.resolveGlowTexture();
+        if (hasTextured && glowMode != null) {
+            Identifier glowTex = Render3DUtils.resolveGlowTexture(glowMode);
             if (glowTex != null) {
                 for (int i = 0; i < particles.size(); i++) {
                     WorldParticle p = particles.get(i);
@@ -467,9 +482,11 @@ public final class WorldParticleSystem {
         for (int k = 0; k < 3; k++) {
             double oa = p.seedPhase + k * (TWO_PI / 3.0) + p.age * (3.6 + k * 0.45);
             double lift = Math.sin(oa * 1.5 + p.age * 4.0) * s * 0.48 + shatter * k * s * 0.35;
-            double ox = waistX + (vec3D[0] * Math.cos(oa) + vec3E[0] * Math.sin(oa)) * orbitR + p.dirX * lift;
-            double oy = waistY + (vec3D[1] * Math.cos(oa) + vec3E[1] * Math.sin(oa)) * orbitR + p.dirY * lift;
-            double oz = waistZ + (vec3D[2] * Math.cos(oa) + vec3E[2] * Math.sin(oa)) * orbitR + p.dirZ * lift;
+            double orbitCos = Math.cos(oa);
+            double orbitSin = Math.sin(oa);
+            double ox = waistX + (vec3D[0] * orbitCos + vec3E[0] * orbitSin) * orbitR + p.dirX * lift;
+            double oy = waistY + (vec3D[1] * orbitCos + vec3E[1] * orbitSin) * orbitR + p.dirY * lift;
+            double oz = waistZ + (vec3D[2] * orbitCos + vec3E[2] * orbitSin) * orbitR + p.dirZ * lift;
 
             double sa = oa * 2.1 + p.age * 5.0;
             double ca = Math.cos(sa);
@@ -652,9 +669,11 @@ public final class WorldParticleSystem {
             double prevSideY = prevU1 * ct0 + prevV1 * st0;
             double prevSideZ = prevU2 * ct0 + prevV2 * st0;
             double hAng0 = -p.age * 8.4 * p.spinDir + p.seedPhase;
-            double prevHX = prevX + (prevU0 * Math.cos(hAng0) + prevV0 * Math.sin(hAng0)) * maxHelixR * 0.45;
-            double prevHY = prevY + (prevU1 * Math.cos(hAng0) + prevV1 * Math.sin(hAng0)) * maxHelixR * 0.45;
-            double prevHZ = prevZ + (prevU2 * Math.cos(hAng0) + prevV2 * Math.sin(hAng0)) * maxHelixR * 0.45;
+            double helixCos0 = Math.cos(hAng0);
+            double helixSin0 = Math.sin(hAng0);
+            double prevHX = prevX + (prevU0 * helixCos0 + prevV0 * helixSin0) * maxHelixR * 0.45;
+            double prevHY = prevY + (prevU1 * helixCos0 + prevV1 * helixSin0) * maxHelixR * 0.45;
+            double prevHZ = prevZ + (prevU2 * helixCos0 + prevV2 * helixSin0) * maxHelixR * 0.45;
             float prevW = (float) maxHalfW;
             int prevMid = ColorMath.multiplyAlpha(primary, fade * 0.44F);
             int prevEdge = primary & 0x00FFFFFF;
@@ -719,9 +738,11 @@ public final class WorldParticleSystem {
 
                 double hAng = uFrac * 13.8 - p.age * 8.4 * p.spinDir + p.seedPhase;
                 double hRad = maxHelixR * (0.45 + 0.55 * (float) Math.sin(uFrac * Math.PI)) * (1.0 - uFrac * 0.35);
-                double hx = cx + (prevU0 * Math.cos(hAng) + prevV0 * Math.sin(hAng)) * hRad;
-                double hy = cy + (prevU1 * Math.cos(hAng) + prevV1 * Math.sin(hAng)) * hRad;
-                double hz = cz + (prevU2 * Math.cos(hAng) + prevV2 * Math.sin(hAng)) * hRad;
+                double helixCos = Math.cos(hAng);
+                double helixSin = Math.sin(hAng);
+                double hx = cx + (prevU0 * helixCos + prevV0 * helixSin) * hRad;
+                double hy = cy + (prevU1 * helixCos + prevV1 * helixSin) * hRad;
+                double hz = cz + (prevU2 * helixCos + prevV2 * helixSin) * hRad;
                 int curHelix = ColorMath.multiplyAlpha(ColorMath.lerp(secondary, primary, uFrac * 0.65F),
                         fade * tailFade * 0.84F);
                 Render3DUtils.drawLine(prevHX, prevHY, prevHZ, hx, hy, hz, prevHelix, curHelix,
@@ -937,14 +958,13 @@ public final class WorldParticleSystem {
             }
         }
 
-        boolean update(@Nullable ClientLevel level, float dt, float motionDt, float gravityForce, float forceMult) {
+        boolean update(@Nullable ClientLevel level, float dt, float motionDt, float gravityForce,
+                       double horizDrag, double vertDrag, double directionBlend) {
             age += dt;
             if (age >= maxLife) {
                 return false;
             }
 
-            double horizDrag = Math.exp((-1.85 / Math.max(0.10, forceMult)) * motionDt);
-            double vertDrag = Math.exp(-1.85 * motionDt);
             vx *= horizDrag;
             vy = (vy - gravityForce * gravityScale * motionDt) * vertDrag;
             vz *= horizDrag;
@@ -1018,10 +1038,9 @@ public final class WorldParticleSystem {
                 double speedSq = vx * vx + vy * vy + vz * vz;
                 if (speedSq > 0.05) {
                     double inv = 1.0 / Math.sqrt(speedSq);
-                    double blend = 1.0 - Math.exp(-12.0 * dt);
-                    dirX += (vx * inv - dirX) * blend;
-                    dirY += (vy * inv - dirY) * blend;
-                    dirZ += (vz * inv - dirZ) * blend;
+                    dirX += (vx * inv - dirX) * directionBlend;
+                    dirY += (vy * inv - dirY) * directionBlend;
+                    dirZ += (vz * inv - dirZ) * directionBlend;
                     double dLen = Math.sqrt(dirX * dirX + dirY * dirY + dirZ * dirZ);
                     if (dLen > 1.0E-5) {
                         dirX /= dLen;

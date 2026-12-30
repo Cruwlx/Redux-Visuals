@@ -29,8 +29,6 @@ public class HandChams extends Module {
     private static final String TARGET_ALL = "Всё";
     private static final String TARGET_HAND = "Только рука";
     private static final String TARGET_ITEM = "Только предмет";
-    private static final String OUTLINE_NORMAL = "Обычная";
-    private static final String OUTLINE_NEON = "Неон";
     private static final String BLEND_ADDITIVE = "Аддитивный";
     private static final String BLEND_NORMAL = "Обычный";
 
@@ -45,7 +43,7 @@ public class HandChams extends Module {
             "Вид шейдера",
             SHADER_PLASMA,
             List.of(SHADER_PLASMA)
-    ).visible(() -> mode.is(MODE_SHADER)));
+    ).visible(() -> false));
     private final ModeSetting targets = addSetting(new ModeSetting(
             "Цели",
             TARGET_ALL,
@@ -79,10 +77,6 @@ public class HandChams extends Module {
     private final SliderSetting blurStrength = addSetting(new SliderSetting("Сила блюра", 1.00F, 0.00F, 2.00F, 0.02F));
 
     private final BooleanSetting outline = addSetting(new BooleanSetting("Обводка", true));
-    private final ModeSetting outlineType = addSetting(
-            new ModeSetting("Вид обводки", OUTLINE_NORMAL, List.of(OUTLINE_NORMAL, OUTLINE_NEON))
-                    .visible(outline::isEnabled)
-    );
     private final SliderSetting outlineWidth = addSetting(
             new SliderSetting("Толщина обводки", 1.80F, 0.50F, 5.00F, 0.05F)
                     .visible(outline::isEnabled)
@@ -134,6 +128,12 @@ public class HandChams extends Module {
         }
         boolean emptyHands = player.getMainHandItem().isEmpty() && player.getOffhandItem().isEmpty();
         return TARGET_HAND.equals(mode) ? emptyHands : !emptyHands;
+    }
+
+    public static boolean affectsThirdPersonArms() {
+        HandChams mod = instance;
+        return mod != null && mod.isEnabled() && !TARGET_ITEM.equals(mod.targets.get())
+                && mod.resolveMasterAlpha() > 0.002F;
     }
 
     public float resolveMasterAlpha() {
@@ -204,15 +204,8 @@ public class HandChams extends Module {
         return outline.isEnabled();
     }
 
-    public boolean isNeonOutline() {
-        return outline.isEnabled() && outlineType.is(OUTLINE_NEON);
-    }
-
     public float outlineModeFloat() {
-        if (!outline.isEnabled()) {
-            return 0.0F;
-        }
-        return outlineType.is(OUTLINE_NEON) ? 2.0F : 1.0F;
+        return outline.isEnabled() ? 1.0F : 0.0F;
     }
 
     public float outlineWidth() {

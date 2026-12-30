@@ -42,7 +42,7 @@ import net.minecraft.util.Util;
 
 /**
  * Reusable minimalist two-column resource pack browser styled with MenuTheme.
- * Used both standalone by ReduxResourcePacksScreen and embedded inside ReduxSettingsScreen.
+ * Resource pack browser for ReduxResourcePacksScreen.
  */
 public final class ResourcePackPane {
     private static final float SEARCH_H = 22.0F;

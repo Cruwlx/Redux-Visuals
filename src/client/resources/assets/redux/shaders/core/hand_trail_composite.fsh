@@ -2,6 +2,7 @@
 #extension GL_ARB_separate_shader_objects : require
 
 #include <minecraft:dynamictransforms.glsl>
+#include <redux:hand_smoke.glsl>
 
 uniform sampler2D Sampler0;
 uniform sampler2D Sampler1;
@@ -23,11 +24,6 @@ vec3 hsv2rgb(vec3 c) {
     return c.z * mix(k.xxx, clamp(p - k.xxx, 0.0, 1.0), c.y);
 }
 
-float evalNeonWave1(vec2 uv, float timeSec) {
-    return 0.065 * sin(uv.y * 24.0 - timeSec * 3.4 + uv.x * 11.0)
-         + 0.030 * cos(uv.y * 41.0 + timeSec * 2.3);
-}
-
 void main() {
     vec2 size = vec2(textureSize(Sampler0, 0));
     vec2 uv = gl_FragCoord.xy / size;
@@ -42,7 +38,7 @@ void main() {
     float styleMode = TextureMat[0].w;
     float bloomStrength = TextureMat[1].x;
     float timeSec = TextureMat[1].y;
-    float neonSync = TextureMat[1].z;
+    float smokeSync = TextureMat[1].z;
     float masterAlpha = ColorModulator.a;
 
     vec2 hStep = texel * 5.0;
@@ -53,10 +49,10 @@ void main() {
          + texture(Sampler0, clamp(uv + vec2(0.0, -hStep.y), vec2(0.001), vec2(0.999))).r) * 0.16;
 
     float liveCov;
-    if (neonSync > 0.5) {
+    if (smokeSync > 0.5) {
         float b = clamp(texture(Sampler2, clampedUv).r, 0.0, 1.0);
-        float iso1 = clamp(0.49 + evalNeonWave1(uv, timeSec), 0.14, 0.86);
-        liveCov = smoothstep(iso1 - 0.028, iso1 + 0.032, b);
+        float iso1 = smokeProfile(uv, texel, b, timeSec).x;
+        liveCov = smokeCoverage(b, iso1);
     } else {
         liveCov = clamp(texture(Sampler1, clampedUv).a, 0.0, 1.0);
     }

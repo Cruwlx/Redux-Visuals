@@ -6,7 +6,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.ion.redux.client.modules.Module;
 import com.ion.redux.client.modules.ModuleRegister;
-import com.ion.redux.client.script.ScriptManager;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -318,7 +317,6 @@ public final class LiteApiClient {
         BLOCKED_MODULES.clear();
         BLOCKED_MODULES.addAll(nextModules);
 
-        ScriptManager.onServerBlocklistChanged(isFeatureBlocked("scripts"));
     }
 
     public static void clearRestrictions() {
@@ -330,7 +328,6 @@ public final class LiteApiClient {
         }
         BLOCKED_MODULES.clear();
         BLOCKED_IDS.clear();
-        ScriptManager.onServerBlocklistChanged(false);
     }
 
     public static boolean isModuleBlocked(Module module) {
@@ -409,7 +406,6 @@ public final class LiteApiClient {
         for (Module module : ModuleRegister.getModules()) {
             ids.add(normalizeId(module.name()));
         }
-        ids.add("scripts");
         return new ArrayList<>(ids);
     }
 

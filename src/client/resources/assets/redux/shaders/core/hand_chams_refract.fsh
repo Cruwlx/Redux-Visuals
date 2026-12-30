@@ -2,6 +2,7 @@
 #extension GL_ARB_separate_shader_objects : require
 
 #include <minecraft:dynamictransforms.glsl>
+#include <redux:hand_smoke.glsl>
 
 uniform sampler2D Sampler0;
 uniform sampler2D Sampler1;
@@ -10,11 +11,6 @@ uniform sampler2D Sampler2;
 layout(location = 0) in vec2 texCoord;
 
 layout(location = 0) out vec4 fragColor;
-
-float evalNeonWave1(vec2 uv, float timeSec) {
-    return 0.065 * sin(uv.y * 24.0 - timeSec * 3.4 + uv.x * 11.0)
-         + 0.030 * cos(uv.y * 41.0 + timeSec * 2.3);
-}
 
 float sampleSdf(vec2 uv) {
     return clamp(texture(Sampler2, clamp(uv, vec2(0.001), vec2(0.999))).r, 0.0, 1.0);
@@ -64,17 +60,17 @@ void main() {
 
     float blurStrength = TextureMat[0].x;
     float masterAlpha = TextureMat[0].y;
-    float neonMode = TextureMat[0].z;
+    float smokeMode = TextureMat[0].z;
     float timeSec = TextureMat[0].w;
     float backdropMode = ModelOffset.x;
 
     float sdf = sampleSdf(clampedUv);
     vec2 grad = sampleSdfGrad(uv, texel, 3.0) * 0.45 + sampleSdfGrad(uv, texel, 7.0) * 0.55;
-    float iso1 = clamp(0.49 + evalNeonWave1(uv, timeSec), 0.14, 0.86);
+    float iso1 = smokeProfile(uv, texel, sdf, timeSec).x;
 
     float maskCov;
-    if (neonMode > 0.5) {
-        maskCov = smoothstep(iso1 - 0.028, iso1 + 0.032, sdf);
+    if (smokeMode > 0.5) {
+        maskCov = smokeCoverage(sdf, iso1);
     } else {
         maskCov = sampleSilAA(uv, texel);
     }
@@ -111,7 +107,7 @@ void main() {
 
     float gradLen = length(grad);
     vec2 uvNormal = (-grad) / sqrt(gradLen * gradLen + 0.0020);
-    float edgeIso = neonMode > 0.5 ? iso1 : 0.49;
+    float edgeIso = smokeMode > 0.5 ? iso1 : 0.49;
     float u = clamp((sdf - (edgeIso - 0.07)) / 0.50, 0.0, 1.0);
     float meniscus = pow(max(1.0 - u, 0.0001), 1.9);
 

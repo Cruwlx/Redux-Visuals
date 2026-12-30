@@ -1,5 +1,7 @@
 package com.ion.redux.client.mixin.gui;
 
+import com.ion.redux.client.gui.MenuBackgroundRenderer;
+
 import com.ion.redux.client.render.Render2DUtils;
 import com.ion.redux.client.render.color.Color;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
@@ -27,6 +29,10 @@ public abstract class EditBoxMixin extends AbstractWidget {
     )
     private void redux$drawGlassEditBox(GuiGraphicsExtractor graphics, RenderPipeline pipeline, Identifier sprite,
                                         int x, int y, int width, int height) {
+        if (MenuBackgroundRenderer.usesVanillaMenu()) {
+            graphics.blitSprite(pipeline, sprite, x, y, width, height);
+            return;
+        }
         float radius = Math.min(5.5F, Math.min(width, height) * 0.35F);
         boolean focused = this.isFocused();
         Color fill = focused ? Color.rgba(18, 22, 30, 186) : Color.rgba(12, 14, 20, 150);

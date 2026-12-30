@@ -40,7 +40,7 @@ import net.minecraft.world.level.storage.LevelSummary;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Full-screen minimalist Singleplayer world browser matching ReduxSettingsScreen,
+ * Full-screen minimalist Singleplayer world browser,
  * AccountSwitcherScreen, and ReduxMultiplayerScreen over the live core/menu_bg shader.
  */
 public final class ReduxSingleplayerScreen extends Screen {

@@ -23,7 +23,8 @@ public class SwingAnimations extends Module {
             MODE_SAMURAI,
             List.of(MODE_SAMURAI, MODE_STANCE, MODE_SMOOTH, MODE_360)
     ));
-    private final SliderSetting swingPower = addSetting(new SliderSetting("Сила", 5.0F, 1.0F, 10.0F, 0.05F));
+    private final SliderSetting swingPower = addSetting(new SliderSetting("Сила", 5.0F, 1.0F, 10.0F, 0.05F)
+            .visible(() -> !animationMode.is(MODE_360)));
     private final SliderSetting swingSpeed = addSetting(new SliderSetting("Скорость", 10.0F, 3.0F, 10.0F, 1.0F));
     private final SliderSetting scale = addSetting(new SliderSetting("Размер", 1.0F, 0.5F, 1.5F, 0.05F));
 

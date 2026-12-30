@@ -121,7 +121,6 @@ public final class ClickGuiScreen extends Screen {
 
             if (window != null) {
                 boolean ready = !closing && animProgress >= .94f;
-                window.setSuppressHover(!ready);
                 window.render(graphics, ready ? uiMouseX : -1000, ready ? uiMouseY : -1000, dt, animProgress, closing);
             }
 

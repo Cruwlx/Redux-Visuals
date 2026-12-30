@@ -1,7 +1,9 @@
 package com.ion.redux.client.mixin.render;
 
 import com.ion.redux.client.modules.visuals.BabyBoy;
-import com.ion.redux.client.modules.visuals.CustomModels;
+import com.ion.redux.client.modules.visuals.ChinaHat;
+import net.minecraft.client.model.player.PlayerModel;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.texture.UvMapping;
@@ -77,12 +79,13 @@ public abstract class LivingEntityRendererMixin {
 
     @Redirect(method = "submit(Lnet/minecraft/client/renderer/entity/state/LivingEntityRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/SubmitNodeCollector;Lnet/minecraft/client/renderer/state/level/CameraRenderState;)V",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/SubmitNodeCollector;submitModel(Lnet/minecraft/client/model/Model;Ljava/lang/Object;Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/rendertype/RenderType;IIILnet/minecraft/client/renderer/texture/UvMapping;I)V"))
-    private <S> void redux$customModel(SubmitNodeCollector collector, Model<? super S> model, S state,
+    private <S> void redux$capturePlayerModel(SubmitNodeCollector collector, Model<? super S> model, S state,
                                        PoseStack poses, RenderType type, int light, int overlay, int tint,
                                        UvMapping uv, int outline) {
-        if (!CustomModels.submit(collector, state, poses, light, overlay, outline)) {
-            collector.submitModel(model, state, poses, type, light, overlay, tint, uv, outline);
+        if (model instanceof PlayerModel playerModel && state instanceof AvatarRenderState avatar) {
+            ChinaHat.captureHead(playerModel, avatar, poses);
         }
+        collector.submitModel(model, state, poses, type, light, overlay, tint, uv, outline);
     }
 
     @Inject(

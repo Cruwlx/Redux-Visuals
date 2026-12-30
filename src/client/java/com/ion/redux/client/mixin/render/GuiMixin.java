@@ -2,12 +2,10 @@ package com.ion.redux.client.mixin.render;
 
 import com.ion.redux.client.gui.MainMenuScreen;
 import com.ion.redux.client.gui.MenuBackgroundRenderer;
-import com.ion.redux.client.gui.ReduxPauseScreen;
 import com.ion.redux.client.render.DisplayUtil;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Gui;
-import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
@@ -33,9 +31,6 @@ public abstract class GuiMixin {
     private Screen redux$replaceTitleScreen(Screen screen) {
         if (screen instanceof TitleScreen) {
             return new MainMenuScreen();
-        }
-        if (screen instanceof PauseScreen pause && pause.showsPauseMenu()) {
-            return new ReduxPauseScreen();
         }
         return screen;
     }

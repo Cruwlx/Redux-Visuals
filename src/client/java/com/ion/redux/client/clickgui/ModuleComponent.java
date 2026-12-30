@@ -5,6 +5,7 @@ import com.ion.redux.client.clickgui.settings.SettingComponent;
 import com.ion.redux.client.clickgui.settings.SettingComponentFactory;
 import com.ion.redux.client.clickgui.settings.SettingUiHelper;
 import com.ion.redux.client.gui.DesignIcon;
+import com.ion.redux.client.gui.MenuIcons;
 import com.ion.redux.client.gui.MenuTheme;
 import com.ion.redux.client.modules.Module;
 import com.ion.redux.client.modules.display.HudPreviewable;
@@ -12,6 +13,7 @@ import com.ion.redux.client.modules.settings.Setting;
 import com.ion.redux.client.render.Render2DUtils;
 import com.ion.redux.client.render.color.Color;
 import com.ion.redux.client.render.text.TextAlign;
+import com.ion.redux.client.render.text.font.Fonts;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,7 +41,7 @@ public final class ModuleComponent {
     private float toggleProgress;
     private float hoverProgress;
     private static final float EXPAND_DURATION = 0.30F;
-    private static final float SETTING_DURATION = 0.18F;
+    private static final float SETTING_DURATION = GuiTheme.SETTING_TRANSITION_SECONDS;
     private static final float SETTING_STAGGER = 0.04F;
 
     private float expandTime;
@@ -54,6 +56,10 @@ public final class ModuleComponent {
         float eased = GuiTheme.easeOut(layoutTime / EXPAND_DURATION);
         float target = expanded ? 1.0F : 0.0F;
         expandProgress = layoutStart + (target - layoutStart) * eased;
+        for (SettingComponent<?> component : settingComponents) {
+            component.updateVisibility(dt, expandProgress > 0.001F);
+        }
+        if (textInput != null && !textInput.setting().isVisible()) clearTextFocus();
     }
 
     void openSettings() {
@@ -114,12 +120,8 @@ public final class ModuleComponent {
         if (module instanceof HudPreviewable previewable) {
             sum += PREVIEW_TOP_PAD + previewable.previewHeight() + PREVIEW_BOTTOM_PAD;
         }
-        for (int i = 0; i < settingComponents.size(); i++) {
-            SettingComponent<?> component = settingComponents.get(i);
-            if (!component.setting().isVisible()) {
-                continue;
-            }
-            sum += component.height();
+        for (SettingComponent<?> component : settingComponents) {
+            sum += component.layoutHeight();
         }
         return sum;
     }
@@ -141,8 +143,9 @@ public final class ModuleComponent {
         this.width = width;
 
         boolean headerHovered = isHeaderHovered(mouseX, mouseY);
-        float speed = Math.min(1.0F, dt * 14.0F);
-        toggleProgress += ((module.isEnabled() ? 1.0F : 0.0F) - toggleProgress) * speed;
+        float target = module.isEnabled() ? 1.0F : 0.0F;
+        float step = dt / SETTING_DURATION;
+        toggleProgress += Math.clamp(target - toggleProgress, -step, step);
 
         if (cardAlpha <= 0.01F) {
             return;
@@ -155,19 +158,30 @@ public final class ModuleComponent {
         Render2DUtils.drawRoundedRect(graphics, x, y, width, totalHeight, RADIUS, surface.multiplyAlpha(cardAlpha * GuiTheme.windowOpacity()));
         float cy = y + HEADER_HEIGHT / 2;
         Color disabledGray = GuiTheme.textSecondary();
-        Color ink = disabledGray.lerp(GuiTheme.accentOnSurface(), toggleProgress).multiplyAlpha(cardAlpha);
+        float selection = toggleProgress * toggleProgress * (3.0F - 2.0F * toggleProgress);
+        Color ink = disabledGray.lerp(GuiTheme.accentOnSurface(), selection).multiplyAlpha(cardAlpha);
 
         float arrowCenterX = x + width - PAD_X - ARROW_SIZE * 0.5F;
         float maxNameW = Math.max(10.0F, (arrowCenterX - ARROW_SIZE * 0.5F - ARROW_GAP) - (x + PAD_X));
         float nameX = x + PAD_X;
-        if (module.isEnabled()) {
-            ENABLED_ICON.draw(graphics, nameX + ENABLED_ICON_SIZE / 2, cy, ENABLED_ICON_SIZE, ink);
-            float iconSpace = ENABLED_ICON_SIZE + MenuTheme.SPACE_1;
+        if (selection > 0.0F) {
+            GuiIcons.drawIcon(graphics, Fonts.ICONS2, MenuIcons.CHECK,
+                    nameX + ENABLED_ICON_SIZE / 2, cy, ENABLED_ICON_SIZE * selection,
+                    ink.multiplyAlpha(selection));
+            float iconSpace = (ENABLED_ICON_SIZE + MenuTheme.SPACE_1) * selection;
             nameX += iconSpace;
             maxNameW = Math.max(0, maxNameW - iconSpace);
         }
         nameScroll.draw(graphics, module.name(), nameX, y, maxNameW, HEADER_HEIGHT, cy, TITLE_SIZE, ink, TextAlign.LEFT, dt);
-        DesignIcon.ARROW.draw(graphics, arrowCenterX, cy, ARROW_SIZE, ink, showSettings && expanded);
+        float rotation = showSettings ? expandProgress * (float) Math.PI : 0.0F;
+        var pose = graphics.pose();
+        pose.pushMatrix();
+        try {
+            pose.translate(arrowCenterX, cy).rotate(rotation);
+            GuiIcons.drawIcon(graphics, Fonts.ICONS2, MenuIcons.CHEVRON_DOWN, 0, 0, ARROW_SIZE, ink);
+        } finally {
+            pose.popMatrix();
+        }
         if (!showSettings) return;
 
         if (expandProgress > 0.08F) {
@@ -203,13 +217,14 @@ public final class ModuleComponent {
             }
 
             for (SettingComponent<?> component : settingComponents) {
-                if (!component.setting().isVisible()) continue;
+                float rowHeight = component.layoutHeight();
+                if (rowHeight <= 0.0F) continue;
                 float progress = settingProgress(order++);
                 if (progress > 0 && sy < clipBottom) {
-                    component.render(graphics, x, sy + MenuTheme.SPACE_2 * (1 - progress), width,
-                            settingsMouseX, settingsMouseY, progress * cardAlpha, dt);
+                    component.renderInLayout(graphics, x, sy, width, settingsMouseX, settingsMouseY,
+                            progress * cardAlpha, dt, MenuTheme.SPACE_2 * (1 - progress));
                 }
-                sy += component.height();
+                sy += rowHeight;
             }
         } finally {
             graphics.disableScissor();
@@ -273,7 +288,7 @@ public final class ModuleComponent {
         if (expanded && expandTime >= EXPAND_DURATION && isInsideBody(mouseX, mouseY)) {
             for (int i = 0; i < settingComponents.size(); i++) {
                 SettingComponent<?> component = settingComponents.get(i);
-                if (component.setting().isVisible() && component.mouseClicked(mouseX, mouseY, button)) {
+                if (component.acceptsInput() && component.mouseClicked(mouseX, mouseY, button)) {
                     if (component instanceof TextSettingComponent input) textInput = input;
                     return true;
                 }
@@ -297,7 +312,7 @@ public final class ModuleComponent {
         if (expanded) {
             for (int i = 0; i < settingComponents.size(); i++) {
                 SettingComponent<?> component = settingComponents.get(i);
-                if (component.setting().isVisible()) {
+                if (component.acceptsInput()) {
                     component.mouseDragged(mouseX, mouseY);
                 }
             }

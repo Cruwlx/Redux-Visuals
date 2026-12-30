@@ -1,5 +1,7 @@
 package com.ion.redux.client.mixin.gui;
 
+import com.ion.redux.client.gui.MenuBackgroundRenderer;
+
 import com.ion.redux.client.gui.MenuTheme;
 import com.ion.redux.client.render.Render2DUtils;
 import com.ion.redux.client.render.color.Color;
@@ -30,6 +32,7 @@ public abstract class AbstractScrollAreaMixin {
 
     @Inject(method = "extractScrollbar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;II)V", at = @At("HEAD"), cancellable = true)
     private void redux$drawGlassScrollbar(GuiGraphicsExtractor graphics, int mouseX, int mouseY, CallbackInfo ci) {
+        if (MenuBackgroundRenderer.usesVanillaMenu()) return;
         ci.cancel();
         if (!this.scrollable()) {
             return;

@@ -34,7 +34,7 @@ import net.minecraft.server.network.EventLoopGroupHolder;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Full-screen minimalist Multiplayer server browser matching ReduxSettingsScreen
+ * Full-screen minimalist Multiplayer server browser
  * and rendered over the live MainMenuRenderer shader background.
  */
 public final class ReduxMultiplayerScreen extends Screen {

@@ -200,7 +200,21 @@ public final class ConfigManager {
                         } else if (setting instanceof TextSetting text && val.isJsonPrimitive() && val.getAsJsonPrimitive().isString()) {
                             text.set(val.getAsString());
                         } else if (setting instanceof ModeSetting mode && val.isJsonPrimitive()) {
-                            mode.set(val.getAsString());
+                            String value = val.getAsString();
+                            if (module.name().equals("TargetESP") && setting.name().equals("Режим")
+                                    && value.equalsIgnoreCase("Призраки")) {
+                                value = "Маркер";
+                            }
+                            if (module.name().equals("Trails") && setting.name().equals("Режим")
+                                    && value.equalsIgnoreCase("Test")) {
+                                value = "Классика";
+                            }
+                            if (mode.modes().contains("Bloom") && (value.equalsIgnoreCase("Smoke Glow")
+                                    || value.equalsIgnoreCase("Неон") || value.equalsIgnoreCase("World Glow")
+                                    || value.equalsIgnoreCase("world_glow"))) {
+                                value = "Bloom";
+                            }
+                            mode.set(value);
                         } else if (setting instanceof MultiModeSetting multi && val.isJsonArray()) {
                             List<String> enabled = new ArrayList<>();
                             for (JsonElement el : val.getAsJsonArray()) {

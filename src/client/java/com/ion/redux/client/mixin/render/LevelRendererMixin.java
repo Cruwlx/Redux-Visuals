@@ -1,16 +1,16 @@
 package com.ion.redux.client.mixin.render;
 
-import com.ion.redux.client.modules.visuals.ChunkAnimator;
 import com.ion.redux.client.modules.visuals.BlockOutline;
-import net.minecraft.client.renderer.DynamicGpuData;
-import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import com.ion.redux.client.modules.visuals.DestroyFX;
 import com.ion.redux.client.modules.visuals.PlacementFX;
+import com.ion.redux.client.render.Render3DUtils;
 import com.ion.redux.client.render.blur.ChinaHatBlurRenderer;
+import com.ion.redux.client.modules.visuals.ChinaHat;
 import com.ion.redux.client.render.blur.SharedPostTargets;
 import com.ion.redux.client.render.box.BoxNeonRenderer;
 import com.ion.redux.client.render.hit.HitBlurRenderer;
 import com.ion.redux.client.render.weather.WeatherWorldRenderer;
+import com.ion.redux.client.render.worldshader.WorldShaderRenderer;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.resource.GraphicsResourceAllocator;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -22,6 +22,7 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.objects.ObjectBidirectionalIterator;
 import java.util.Optional;
 import java.util.OptionalDouble;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LevelTargetBundle;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -44,18 +45,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LevelRenderer.class)
 public abstract class LevelRendererMixin {
-    @Redirect(method = "extractSectionDrawGroups",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/chunk/SectionRenderDispatcher$RenderSection;getVisibility(JJ)F"))
-    private float redux$chunkAge(SectionRenderDispatcher.RenderSection section, long now, long duration) {
-        return ChunkAnimator.sectionAge(section, now, duration);
-    }
-
-    @Redirect(method = "extractSectionDrawGroups", at = @At(value = "NEW",
-            target = "(IIIF)Lnet/minecraft/client/renderer/DynamicGpuData$ChunkSectionInfo;"))
-    private DynamicGpuData.ChunkSectionInfo redux$raiseChunk(int x, int y, int z, float age) {
-        return ChunkAnimator.sectionInfo(x, y, z, age);
-    }
-
     @Inject(method = "submitBlockOutline", at = @At("HEAD"), cancellable = true)
     private void redux$replaceBlockOutline(PoseStack pose, SubmitNodeCollector collector, LevelRenderState state, CallbackInfo ci) {
         if (BlockOutline.replacesVanilla()) ci.cancel();
@@ -113,7 +102,10 @@ public abstract class LevelRendererMixin {
             CallbackInfo ci
     ) {
         SharedPostTargets.beginFrame();
+        WorldShaderRenderer.beginFrame(Minecraft.getInstance().gameRenderer.mainRenderTarget(), camera);
+        Render3DUtils.clearDeferred();
         HitBlurRenderer.beginFrame();
+        ChinaHat.beginWorldFrame();
         ChinaHatBlurRenderer.beginFrame();
         BoxNeonRenderer.beginFrame();
         WeatherWorldRenderer.beginFrame();
@@ -151,9 +143,11 @@ public abstract class LevelRendererMixin {
         RenderTarget main = targets.main != null ? targets.main.get() : null;
         if (main != null && levelRenderState.cameraRenderState != null) {
             WeatherWorldRenderer.renderWorldAndParticles(main, levelRenderState.cameraRenderState);
-            HitBlurRenderer.render(main, levelRenderState.cameraRenderState);
-            ChinaHatBlurRenderer.render(main, levelRenderState.cameraRenderState);
-            BoxNeonRenderer.render(main, levelRenderState.cameraRenderState);
+            if (!WorldShaderRenderer.isDeferring3D()) {
+                HitBlurRenderer.render(main, levelRenderState.cameraRenderState);
+                ChinaHatBlurRenderer.render(main, levelRenderState.cameraRenderState);
+                BoxNeonRenderer.render(main, levelRenderState.cameraRenderState);
+            }
         }
     }
 
@@ -183,9 +177,11 @@ public abstract class LevelRendererMixin {
                     this.executeClassicTransparency(sections, frame, pass);
                 }
             }
-            HitBlurRenderer.render(main, levelRenderState.cameraRenderState);
-            ChinaHatBlurRenderer.render(main, levelRenderState.cameraRenderState);
-            BoxNeonRenderer.render(main, levelRenderState.cameraRenderState);
+            if (!WorldShaderRenderer.isDeferring3D()) {
+                HitBlurRenderer.render(main, levelRenderState.cameraRenderState);
+                ChinaHatBlurRenderer.render(main, levelRenderState.cameraRenderState);
+                BoxNeonRenderer.render(main, levelRenderState.cameraRenderState);
+            }
         }
     }
 
@@ -236,6 +232,7 @@ public abstract class LevelRendererMixin {
         DestroyFX.clearAll();
         redux$deferredSections = null;
         redux$deferredFrame = null;
+        Render3DUtils.clearDeferred();
         HitBlurRenderer.close();
         ChinaHatBlurRenderer.close();
         BoxNeonRenderer.close();

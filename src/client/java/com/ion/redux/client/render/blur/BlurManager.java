@@ -1,5 +1,6 @@
 package com.ion.redux.client.render.blur;
 
+import com.ion.redux.client.mixin.render.RenderTargetAccessor;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -55,13 +56,17 @@ public final class BlurManager {
     }
 
     public static void captureLiveSnapshot(RenderTarget source) {
+        GpuTextureView sourceView = rawColorView(source);
+        if (sourceView == null) {
+            return;
+        }
         TARGETS.ensure(source);
         TextureTarget d1 = TARGETS.liveDown(1);
         TextureTarget d2 = TARGETS.liveDown(2);
         TextureTarget d3 = TARGETS.liveDown(3);
         TextureTarget t2 = TARGETS.liveTemp2();
         TextureTarget out = TARGETS.liveOut();
-        pass(BlurPipelines.DOWNSAMPLE, source.getColorTextureView(), d1);
+        pass(BlurPipelines.DOWNSAMPLE, sourceView, d1);
         pass(BlurPipelines.DOWNSAMPLE, d1.getColorTextureView(), d2);
         pass(BlurPipelines.DOWNSAMPLE, d2.getColorTextureView(), d3);
         pass(BlurPipelines.UPSAMPLE, d3.getColorTextureView(), t2);
@@ -73,9 +78,19 @@ public final class BlurManager {
             return;
         }
         RenderTarget main = mainTarget();
+        // Bypass RenderTarget.getColorTextureView() so mods redirecting it during cached HUD passes
+        // (e.g. ZakoOpt HudCache) cannot feed an empty transparent-black HUD target into screen blur.
+        GpuTextureView source = rawColorView(main);
+        if (source == null) {
+            REQUESTED.clear();
+            sceneRequested = false;
+            return;
+        }
         TARGETS.ensure(main);
-        int depth = REQUESTED.stream().mapToInt(key -> key.type().downDepth(key.strength())).max().orElse(0);
-        GpuTextureView source = main.getColorTextureView();
+        int depth = 0;
+        for (BlurKey key : REQUESTED) {
+            depth = Math.max(depth, key.type().downDepth(key.strength()));
+        }
         if (sceneRequested) {
             pass(BlurPipelines.SCENE_COPY, source, TARGETS.scene());
             sceneRequested = false;
@@ -85,7 +100,16 @@ public final class BlurManager {
             pass(BlurPipelines.DOWNSAMPLE, source, target);
             source = target.getColorTextureView();
         }
-        REQUESTED.forEach(BlurManager::process);
+        for (BlurKey key : REQUESTED) {
+            if (key.type() == BlurType.KAWASE || (key.strength() & 1) != 0) {
+                process(key);
+            }
+        }
+        for (BlurKey key : REQUESTED) {
+            if (key.type() != BlurType.KAWASE && (key.strength() & 1) == 0) {
+                process(key);
+            }
+        }
         REQUESTED.clear();
     }
 
@@ -119,6 +143,14 @@ public final class BlurManager {
         TextureTarget temp = TARGETS.temp(level);
         TextureTarget output = TARGETS.output(key);
         GpuTextureView source = TARGETS.down(level).getColorTextureView();
+        if (repeats == 2) {
+            BlurKey single = new BlurKey(key.type(), key.strength() - 1);
+            if (REQUESTED.contains(single)) {
+                // Both strengths use the same downsample level and first blur iteration.
+                source = TARGETS.output(single).getColorTextureView();
+                repeats = 1;
+            }
+        }
         for (int i = 0; i < repeats; i++) {
             pass(horizontal, source, temp);
             pass(vertical, temp.getColorTextureView(), output);
@@ -134,6 +166,16 @@ public final class BlurManager {
             renderPass.setUniform("InSampler", source, sampler);
             renderPass.draw(3, 1, 0, 0);
         }
+    }
+
+    private static GpuTextureView rawColorView(RenderTarget target) {
+        if (target instanceof RenderTargetAccessor accessor) {
+            GpuTextureView raw = accessor.redux$rawColorTextureView();
+            if (raw != null) {
+                return raw;
+            }
+        }
+        return target.getColorTextureView();
     }
 
     private static RenderTarget mainTarget() {

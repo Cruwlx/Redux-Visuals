@@ -1,5 +1,7 @@
 package com.ion.redux.client.mixin.gui;
 
+import com.ion.redux.client.gui.MenuBackgroundRenderer;
+
 import com.ion.redux.client.gui.MenuTheme;
 import com.ion.redux.client.render.color.Color;
 import com.ion.redux.client.render.text.Text;
@@ -23,6 +25,7 @@ public abstract class AbstractStringWidgetMixin extends AbstractWidget {
 
     @Inject(method = "extractWidgetRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V", at = @At("HEAD"), cancellable = true)
     private void redux$drawCustomStringWidget(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+        if (MenuBackgroundRenderer.usesVanillaMenu()) return;
         if (!((Object) this instanceof StringWidget)) {
             return;
         }

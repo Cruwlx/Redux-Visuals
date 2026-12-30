@@ -80,13 +80,14 @@ public final class MsdfFont {
             if (codePoint < 32 && codePoint != '\t') {
                 continue;
             }
-            if (codePoint != '\t' && glyph(codePoint) == null) {
+            Glyph glyph = glyph(codePoint);
+            if (codePoint != '\t' && glyph == null) {
                 continue;
             }
             if (prev >= 0) {
                 pen += kerning(prev, codePoint);
             }
-            pen += advance(codePoint) + spacing;
+            pen += (glyph != null ? glyph.advance() : advance('\t')) + spacing;
             prev = codePoint;
             count++;
         }

@@ -1,12 +1,18 @@
 package com.ion.redux.client.render;
 
 import com.ion.redux.client.core.event.impl.EventRender3D;
+import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.ion.redux.client.render.blur.ChinaHatBlurRenderer;
 import com.ion.redux.client.render.color.Color;
 import com.ion.redux.client.render.hit.HitBlurRenderer;
 import com.ion.redux.client.render.killeffect.BlackHoleRenderer;
+import com.ion.redux.client.render.worldshader.WorldShaderRenderer;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.BlendFactor;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
@@ -20,9 +26,15 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalDouble;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.SubmitNodeStorage;
+import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.oit.OitPipelineSet;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
@@ -32,6 +44,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fStack;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.jspecify.annotations.Nullable;
@@ -173,39 +186,44 @@ public final class Render3DUtils {
     private static final TextureTransform ELECTRIC_TIME_TRANSFORM =
             new TextureTransform("redux_electric_time", Render3DUtils::updateElectricTimeMatrix);
 
-    private static final RenderPipeline ELECTRIC_GLOW_PIPELINE = RenderPipelines.register(
-            RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
-                    .withLocation(Identifier.fromNamespaceAndPath("redux", "pipeline/electric_glow"))
-                    .withVertexShader(ELECTRIC_GLOW_SHADER)
-                    .withFragmentShader(ELECTRIC_GLOW_SHADER)
-                    .withColorTargetState(new ColorTargetState(new BlendFunction(
-                            BlendFactor.SRC_ALPHA, BlendFactor.ONE, BlendFactor.ZERO, BlendFactor.ONE)))
-                    .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
-                    .withCull(false)
-                    .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
-                    .withPrimitiveTopology(PrimitiveTopology.QUADS)
-                    .build()
-    );
+    private static final RenderType ELECTRIC_GLOW_RENDER_TYPE = createGlowType("electric_glow");
 
-    private static final OitPipelineSet ELECTRIC_GLOW_OIT = RenderPipelines.register(
-            OitPipelineSet.builder("redux_electric_glow",
-                            RenderPipeline.builder(RenderPipelines.OIT_DEBUG_FILLED_SNIPPET)
-                                    .withVertexShader(ELECTRIC_GLOW_SHADER)
-                                    .withFragmentShader(ELECTRIC_GLOW_SHADER)
-                                    .withShaderDefine("OIT_ADDITIVE")
-                                    .withCull(false)
-                                    .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
-                                    .withPrimitiveTopology(PrimitiveTopology.QUADS))
-                    .build()
-    );
+    private static RenderType createGlowType(String name) {
+        Identifier shader = Identifier.fromNamespaceAndPath("redux", "core/" + name);
+        RenderPipeline pipeline = RenderPipelines.register(
+                RenderPipeline.builder(RenderPipelines.DEBUG_FILLED_SNIPPET)
+                        .withLocation(Identifier.fromNamespaceAndPath("redux", "pipeline/" + name))
+                        .withVertexShader(ELECTRIC_GLOW_SHADER)
+                        .withFragmentShader(shader)
+                        .withColorTargetState(new ColorTargetState(new BlendFunction(
+                                BlendFactor.SRC_ALPHA, BlendFactor.ONE, BlendFactor.ZERO, BlendFactor.ONE)))
+                        .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
+                        .withCull(false)
+                        .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
+                        .withPrimitiveTopology(PrimitiveTopology.QUADS)
+                        .build()
+        );
 
-    private static final RenderType ELECTRIC_GLOW_RENDER_TYPE = RenderType.create(
-            "redux_electric_glow",
-            RenderSetup.builder(ELECTRIC_GLOW_PIPELINE)
-                    .setOitPipelines(ELECTRIC_GLOW_OIT)
-                    .setTextureTransform(ELECTRIC_TIME_TRANSFORM)
-                    .createRenderSetup()
-    );
+        OitPipelineSet oit = RenderPipelines.register(
+                OitPipelineSet.builder("redux_" + name,
+                                RenderPipeline.builder(RenderPipelines.OIT_DEBUG_FILLED_SNIPPET)
+                                        .withVertexShader(ELECTRIC_GLOW_SHADER)
+                                        .withFragmentShader(shader)
+                                        .withShaderDefine("OIT_ADDITIVE")
+                                        .withCull(false)
+                                        .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR)
+                                        .withPrimitiveTopology(PrimitiveTopology.QUADS))
+                        .build()
+        );
+
+        return RenderType.create(
+                "redux_" + name,
+                RenderSetup.builder(pipeline)
+                        .setOitPipelines(oit)
+                        .setTextureTransform(ELECTRIC_TIME_TRANSFORM)
+                        .createRenderSetup()
+        );
+    }
 
     private static final Identifier RIM_GLOW_SHADER =
             Identifier.fromNamespaceAndPath("redux", "core/rim_glow");
@@ -252,9 +270,42 @@ public final class Render3DUtils {
     private static final Vector3f SCRATCH_RIGHT = new Vector3f();
     private static final Vector3f SCRATCH_UP = new Vector3f();
 
+    private static final SubmitNodeStorage DEFERRED_STORAGE = new SubmitNodeStorage();
+    private static final PoseStack DEFERRED_POSE = new PoseStack();
+    private static final Quaternionf DEFERRED_ORIENT = new Quaternionf();
+    private static int deferredSlot;
+    private static boolean deferringThisFrame;
+    private static boolean hasDeferredGeometry;
+
     private static int slot;
     private static boolean submittingAfterTerrain;
     private static @Nullable EventRender3D activeEvent;
+    private static @Nullable Matrix4f geometryTransform;
+    private static final Vector3f transformedVertex = new Vector3f();
+
+    public static void setGeometryTransform(@Nullable Matrix4f transform) {
+        geometryTransform = transform;
+    }
+
+    private static void transformVertices(float[] vertices, int offset, int count, boolean normals) {
+        if (geometryTransform == null) {
+            return;
+        }
+        int stride = normals ? 6 : 3;
+        for (int end = offset + count * stride; offset < end; offset += stride) {
+            geometryTransform.transformPosition(vertices[offset], vertices[offset + 1], vertices[offset + 2], transformedVertex);
+            vertices[offset] = transformedVertex.x;
+            vertices[offset + 1] = transformedVertex.y;
+            vertices[offset + 2] = transformedVertex.z;
+            if (normals) {
+                geometryTransform.transformDirection(vertices[offset + 3], vertices[offset + 4], vertices[offset + 5], transformedVertex);
+                vertices[offset + 3] = transformedVertex.x;
+                vertices[offset + 4] = transformedVertex.y;
+                vertices[offset + 5] = transformedVertex.z;
+            }
+        }
+    }
+
     private static double camX;
     private static double camY;
     private static double camZ;
@@ -266,6 +317,16 @@ public final class Render3DUtils {
         return submittingAfterTerrain;
     }
 
+    public static SubmitNodeCollector activeCollector(EventRender3D event) {
+        return deferringThisFrame ? DEFERRED_STORAGE : event.collector();
+    }
+
+    public static void clearDeferred() {
+        deferringThisFrame = false;
+        hasDeferredGeometry = false;
+        DEFERRED_STORAGE.getSubmitsPerOrder().clear();
+    }
+
     public static void init() {
         HitBlurRenderer.init();
         ChinaHatBlurRenderer.init();
@@ -275,6 +336,11 @@ public final class Render3DUtils {
         slot = (slot + 1) & 1;
         resetSlot(slot);
         activeEvent = event;
+        deferringThisFrame = WorldShaderRenderer.isDeferring3D();
+        if (deferringThisFrame) {
+            hasDeferredGeometry = false;
+            DEFERRED_STORAGE.getSubmitsPerOrder().clear();
+        }
         Vec3 cam = event.cameraPos();
         camX = cam.x;
         camY = cam.y;
@@ -323,18 +389,70 @@ public final class Render3DUtils {
             return;
         }
 
+        if (deferringThisFrame) {
+            DEFERRED_POSE.last().set(event.poseStack().last());
+            DEFERRED_ORIENT.set(event.camera().orientation);
+            deferredSlot = s;
+            hasDeferredGeometry = true;
+            return;
+        }
+
+        flushAll(event.collector(), event.poseStack(), event.camera().orientation, s);
+    }
+
+    public static void flushDeferred(RenderTarget mainTarget, CameraRenderState camera, FeatureRenderDispatcher dispatcher) {
+        if (!hasDeferredGeometry && DEFERRED_STORAGE.getSubmitsPerOrder().isEmpty() && DEFERRED_STORAGE.seeThrough().isEmpty()) {
+            return;
+        }
+        if (mainTarget.getColorTextureView() == null || mainTarget.getDepthTextureView() == null) {
+            clearDeferred();
+            return;
+        }
+        if (hasDeferredGeometry) {
+            flushAll(DEFERRED_STORAGE, DEFERRED_POSE, DEFERRED_ORIENT, deferredSlot);
+            hasDeferredGeometry = false;
+        }
+        deferringThisFrame = false;
+        if (DEFERRED_STORAGE.getSubmitsPerOrder().isEmpty() && DEFERRED_STORAGE.seeThrough().isEmpty()) {
+            return;
+        }
+        Matrix4fStack modelView = RenderSystem.getModelViewStack();
+        modelView.pushMatrix();
+        try {
+            modelView.mul(camera.viewRotationMatrix);
+            try (FeatureRenderDispatcher.PreparedFrame prepared = dispatcher.prepareFrame(DEFERRED_STORAGE)) {
+                if (!prepared.isEmpty()) {
+                    try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+                            () -> "Redux 3D Overlay",
+                            mainTarget.getColorTextureView(),
+                            Optional.empty(),
+                            mainTarget.getDepthTextureView(),
+                            OptionalDouble.empty()
+                    )) {
+                        RenderSystem.bindDefaultUniforms(pass);
+                        FeatureRenderDispatcher.renderAllFeatures(pass, prepared);
+                    }
+                }
+            }
+        } finally {
+            modelView.popMatrix();
+        }
+        DEFERRED_STORAGE.getSubmitsPerOrder().clear();
+    }
+
+    private static void flushAll(SubmitNodeCollector collector, PoseStack poseStack, Quaternionf cameraOrient, int s) {
         submittingAfterTerrain = true;
         try {
-            flushQuads(event, OPAQUE_QUAD_SLOTS[s], OPAQUE_QUADS_RENDER_TYPE);
-            flushQuads(event, QUAD_SLOTS[s], RenderTypes.debugQuads());
-            flushQuads(event, ADDITIVE_QUAD_SLOTS[s], ADDITIVE_QUADS_RENDER_TYPE);
-            flushLines(event, LINE_SLOTS[s], RenderTypes.linesTranslucentNoDepthWrite());
-            flushLines(event, ADDITIVE_LINE_SLOTS[s], ADDITIVE_LINES_RENDER_TYPE);
+            flushQuads(collector, poseStack, OPAQUE_QUAD_SLOTS[s], OPAQUE_QUADS_RENDER_TYPE);
+            flushQuads(collector, poseStack, QUAD_SLOTS[s], RenderTypes.debugQuads());
+            flushQuads(collector, poseStack, ADDITIVE_QUAD_SLOTS[s], ADDITIVE_QUADS_RENDER_TYPE);
+            flushLines(collector, poseStack, LINE_SLOTS[s], RenderTypes.linesTranslucentNoDepthWrite());
+            flushLines(collector, poseStack, ADDITIVE_LINE_SLOTS[s], ADDITIVE_LINES_RENDER_TYPE);
 
             Map<Identifier, BillboardBatch> normalBillboards = BILLBOARD_SLOTS[s];
             Map<Identifier, BillboardBatch> additiveBillboards = ADDITIVE_BILLBOARD_SLOTS[s];
             if (hasAnyBillboards(normalBillboards) || hasAnyBillboards(additiveBillboards)) {
-                SCRATCH_ORIENT.set(event.camera().orientation);
+                SCRATCH_ORIENT.set(cameraOrient);
                 SCRATCH_RIGHT.set(1.0F, 0.0F, 0.0F).rotate(SCRATCH_ORIENT);
                 SCRATCH_UP.set(0.0F, 1.0F, 0.0F).rotate(SCRATCH_ORIENT);
                 float rxBase = SCRATCH_RIGHT.x;
@@ -344,15 +462,15 @@ public final class Render3DUtils {
                 float uyBase = SCRATCH_UP.y;
                 float uzBase = SCRATCH_UP.z;
 
-                flushBillboards(event, normalBillboards, rxBase, ryBase, rzBase, uxBase, uyBase, uzBase, false);
-                flushBillboards(event, additiveBillboards, rxBase, ryBase, rzBase, uxBase, uyBase, uzBase, true);
+                flushBillboards(collector, poseStack, normalBillboards, rxBase, ryBase, rzBase, uxBase, uyBase, uzBase, false);
+                flushBillboards(collector, poseStack, additiveBillboards, rxBase, ryBase, rzBase, uxBase, uyBase, uzBase, true);
             }
 
-            flushTexturedQuads(event, TEXTURED_QUAD_SLOTS[s], false);
-            flushTexturedQuads(event, ADDITIVE_TEXTURED_QUAD_SLOTS[s], true);
-            flushElectricGlow(event, ELECTRIC_GLOW_SLOTS[s]);
-            flushRimGlow(event, RIM_GLOW_SLOTS[s]);
-            BlackHoleRenderer.flush(event);
+            flushTexturedQuads(collector, poseStack, TEXTURED_QUAD_SLOTS[s], false);
+            flushTexturedQuads(collector, poseStack, ADDITIVE_TEXTURED_QUAD_SLOTS[s], true);
+            flushGlow(collector, poseStack, ELECTRIC_GLOW_SLOTS[s], ELECTRIC_GLOW_RENDER_TYPE);
+            flushRimGlow(collector, poseStack, RIM_GLOW_SLOTS[s]);
+            BlackHoleRenderer.flush(collector, poseStack, s);
         } finally {
             submittingAfterTerrain = false;
         }
@@ -370,14 +488,14 @@ public final class Render3DUtils {
         return false;
     }
 
-    private static void flushQuads(EventRender3D event, QuadBatch batch, RenderType renderType) {
+    private static void flushQuads(SubmitNodeCollector collector, PoseStack poseStack, QuadBatch batch, RenderType renderType) {
         int count = batch.count;
         if (count == 0) {
             return;
         }
         float[] xyz = batch.xyz;
         int[] argb = batch.argb;
-        event.collector().submitCustomGeometry(event.poseStack(), renderType, (pose, consumer) -> {
+        collector.submitCustomGeometry(poseStack, renderType, (pose, consumer) -> {
             for (int i = 0; i < count; i++) {
                 int p = i * 3;
                 int c = argb[i];
@@ -387,14 +505,14 @@ public final class Render3DUtils {
         });
     }
 
-    private static void flushLines(EventRender3D event, LineBatch batch, RenderType renderType) {
+    private static void flushLines(SubmitNodeCollector collector, PoseStack poseStack, LineBatch batch, RenderType renderType) {
         int count = batch.count;
         if (count == 0) {
             return;
         }
         float[] data = batch.data;
         int[] argb = batch.argb;
-        event.collector().submitCustomGeometry(event.poseStack(), renderType, (pose, consumer) -> {
+        collector.submitCustomGeometry(poseStack, renderType, (pose, consumer) -> {
             for (int i = 0; i < count; i++) {
                 int d = i * 7;
                 int c = argb[i];
@@ -406,7 +524,8 @@ public final class Render3DUtils {
         });
     }
 
-    private static void flushBillboards(EventRender3D event, Map<Identifier, BillboardBatch> batches,
+    private static void flushBillboards(SubmitNodeCollector collector, PoseStack poseStack,
+                                        Map<Identifier, BillboardBatch> batches,
                                         float baseRx, float baseRy, float baseRz,
                                         float baseUx, float baseUy, float baseUz,
                                         boolean additive) {
@@ -423,7 +542,7 @@ public final class Render3DUtils {
             float[] data = batch.data;
             int[] argb1Arr = batch.argb;
             int[] argb2Arr = batch.argb2;
-            event.collector().submitCustomGeometry(event.poseStack(), renderType, (pose, consumer) -> {
+            collector.submitCustomGeometry(poseStack, renderType, (pose, consumer) -> {
                 for (int i = 0; i < count; i++) {
                     int d = i * 5;
                     float bx = data[d];
@@ -515,7 +634,8 @@ public final class Render3DUtils {
         }
     }
 
-    private static void flushTexturedQuads(EventRender3D event, Map<Identifier, TexturedQuadBatch> batches, boolean additive) {
+    private static void flushTexturedQuads(SubmitNodeCollector collector, PoseStack poseStack,
+                                           Map<Identifier, TexturedQuadBatch> batches, boolean additive) {
         if (batches.isEmpty()) {
             return;
         }
@@ -528,7 +648,7 @@ public final class Render3DUtils {
             RenderType renderType = getBillboardRenderType(entry.getKey(), additive);
             float[] data = batch.data;
             int[] argb = batch.argb;
-            event.collector().submitCustomGeometry(event.poseStack(), renderType, (pose, consumer) -> {
+            collector.submitCustomGeometry(poseStack, renderType, (pose, consumer) -> {
                 for (int i = 0; i < count; i++) {
                     int d = i * 5;
                     int c = argb[i];
@@ -552,14 +672,14 @@ public final class Render3DUtils {
                         "redux_additive_billboard",
                         RenderSetup.builder(ADDITIVE_BILLBOARD_PIPELINE)
                                 .setOitPipelines(ADDITIVE_BILLBOARD_OIT)
-                                .withTexture("Sampler0", textureId)
+                                .withTexture("Sampler0", textureId, () -> RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR))
                                 .useLightmap()
                                 .createRenderSetup())
                 : RenderType.create(
                         "redux_normal_billboard",
                         RenderSetup.builder(NORMAL_BILLBOARD_PIPELINE)
                                 .setOitPipelines(NORMAL_BILLBOARD_OIT)
-                                .withTexture("Sampler0", textureId)
+                                .withTexture("Sampler0", textureId, () -> RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR))
                                 .useLightmap()
                                 .sortOnUpload()
                                 .createRenderSetup());
@@ -567,14 +687,15 @@ public final class Render3DUtils {
         return created;
     }
 
-    private static void flushElectricGlow(EventRender3D event, TexturedQuadBatch batch) {
+
+    private static void flushGlow(SubmitNodeCollector collector, PoseStack poseStack, TexturedQuadBatch batch, RenderType type) {
         int count = batch.count;
         if (count == 0) {
             return;
         }
         float[] data = batch.data;
         int[] argb = batch.argb;
-        event.collector().submitCustomGeometry(event.poseStack(), ELECTRIC_GLOW_RENDER_TYPE, (pose, consumer) -> {
+        collector.submitCustomGeometry(poseStack, type, (pose, consumer) -> {
             for (int i = 0; i < count; i++) {
                 int d = i * 5;
                 int c = argb[i];
@@ -585,14 +706,14 @@ public final class Render3DUtils {
         });
     }
 
-    private static void flushRimGlow(EventRender3D event, NormalQuadBatch batch) {
+    private static void flushRimGlow(SubmitNodeCollector collector, PoseStack poseStack, NormalQuadBatch batch) {
         int count = batch.count;
         if (count == 0) {
             return;
         }
         float[] data = batch.data;
         int[] argb = batch.argb;
-        event.collector().submitCustomGeometry(event.poseStack(), RIM_GLOW_RENDER_TYPE, (pose, consumer) -> {
+        collector.submitCustomGeometry(poseStack, RIM_GLOW_RENDER_TYPE, (pose, consumer) -> {
             for (int i = 0; i < count; i++) {
                 int d = i * 6;
                 int c = argb[i];
@@ -1157,6 +1278,21 @@ public final class Render3DUtils {
         batch.addUnchecked(rx0, ry1, rz1, 0.0F, sy, 0.0F, lineWidth, color);
     }
 
+
+    public static final String BLOOM = "Bloom";
+    private static final Identifier BLOOM_SPRITE = Identifier.fromNamespaceAndPath("redux", "core/bloom_emission");
+
+    public static @Nullable Identifier resolveGlowTexture(String mode) {
+        return BLOOM.equals(mode) ? BLOOM_SPRITE : resolveGlowTexture();
+    }
+
+    public static void drawBloomDecal(Vec3 center, double width, double length, double angle, int color) {
+        if (activeEvent == null || (color >>> 24) == 0) return;
+        Vec3 right = new Vec3(Math.cos(angle) * width * 0.75, 0, Math.sin(angle) * width * 0.75);
+        Vec3 up = new Vec3(-Math.sin(angle) * length * 0.75, 0, Math.cos(angle) * length * 0.75);
+        ChinaHatBlurRenderer.addBloomSprite(center.subtract(camX, camY, camZ), right, up, color, color);
+    }
+
     public static @Nullable Identifier resolveGlowTexture() {
         Identifier cached = ASSET_TEXTURES.get("world_glow");
         if (cached != null) {
@@ -1233,6 +1369,14 @@ public final class Render3DUtils {
         if (activeEvent == null || size <= 0.0F || ((argb1 >>> 24) == 0 && (argb2 >>> 24) == 0)) {
             return;
         }
+        if (BLOOM_SPRITE.equals(texture)) {
+            Quaternionf rotation = new Quaternionf(activeEvent.camera().orientation).rotateZ(rollRad);
+            Vector3f right = rotation.transform(new Vector3f(size * 0.5F, 0, 0));
+            Vector3f up = rotation.transform(new Vector3f(0, size * 0.5F, 0));
+            ChinaHatBlurRenderer.addBloomSprite(new Vec3(wx - camX, wy - camY, wz - camZ),
+                    new Vec3(right.x, right.y, right.z), new Vec3(up.x, up.y, up.z), argb1, argb2);
+            return;
+        }
         Map<Identifier, BillboardBatch> target = additive ? ADDITIVE_BILLBOARD_SLOTS[slot] : BILLBOARD_SLOTS[slot];
         BillboardBatch batch = target.get(texture);
         if (batch == null) {
@@ -1286,6 +1430,7 @@ public final class Render3DUtils {
             xyz[p] = x;
             xyz[p + 1] = y;
             xyz[p + 2] = z;
+            transformVertices(xyz, p, 1, false);
             argb[idx] = color;
             count = idx + 1;
         }
@@ -1308,6 +1453,7 @@ public final class Render3DUtils {
             xyz[p + 3] = x1; xyz[p + 4] = y1; xyz[p + 5] = z1;
             xyz[p + 6] = x2; xyz[p + 7] = y2; xyz[p + 8] = z2;
             xyz[p + 9] = x3; xyz[p + 10] = y3; xyz[p + 11] = z3;
+            transformVertices(xyz, p, 4, false);
             argb[idx] = c0;
             argb[idx + 1] = c1;
             argb[idx + 2] = c2;
@@ -1471,6 +1617,7 @@ public final class Render3DUtils {
             data[d + 6] = x1; data[d + 7] = y1; data[d + 8] = z1; data[d + 9] = nx1; data[d + 10] = ny1; data[d + 11] = nz1;
             data[d + 12] = x2; data[d + 13] = y2; data[d + 14] = z2; data[d + 15] = nx2; data[d + 16] = ny2; data[d + 17] = nz2;
             data[d + 18] = x3; data[d + 19] = y3; data[d + 20] = z3; data[d + 21] = nx3; data[d + 22] = ny3; data[d + 23] = nz3;
+            transformVertices(data, d, 4, true);
             argb[idx] = c0;
             argb[idx + 1] = c1;
             argb[idx + 2] = c2;

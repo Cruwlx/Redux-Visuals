@@ -1,7 +1,9 @@
 package com.ion.redux.client.render.slash;
 
 import com.ion.redux.client.modules.visuals.SwordSlash;
+import com.ion.redux.client.render.blur.ChinaHatBlurRenderer;
 import com.ion.redux.client.render.blur.SharedPostTargets;
+import com.ion.redux.client.render.color.ColorMath;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -184,6 +186,22 @@ public final class SwordSlashNeonRenderer {
             emitVertex(consumer, quadPositions[p + 6], quadPositions[p + 7], quadPositions[p + 8], quadColors[c + 2]);
             emitVertex(consumer, quadPositions[p + 9], quadPositions[p + 10], quadPositions[p + 11], quadColors[c + 3]);
         }
+        float bloomVal = mod.bloomStrength();
+        StagedVertexBuffer.Draw emissionDraw = null;
+        if (bloomVal > 0.0F) {
+            emissionDraw = buffer.appendDraw(DefaultVertexFormat.POSITION_TEX_COLOR, PrimitiveTopology.QUADS);
+            VertexConsumer emission = buffer.getVertexBuilder(emissionDraw);
+            for (int i = 0; i < quadCount; i++) {
+                int p = i * 12;
+                int c = i * 4;
+                float startU = i / (float) quadCount;
+                float endU = (i + 1) / (float) quadCount;
+                emitBloomVertex(emission, p, c, startU, 9.0F, masterAlpha);
+                emitBloomVertex(emission, p + 3, c + 1, startU, 11.0F, masterAlpha);
+                emitBloomVertex(emission, p + 6, c + 2, endU, 11.0F, masterAlpha);
+                emitBloomVertex(emission, p + 9, c + 3, endU, 9.0F, masterAlpha);
+            }
+        }
         buffer.upload();
 
         StagedVertexBuffer.ExecuteInfo info = buffer.getExecuteInfo(drawHandle);
@@ -207,11 +225,10 @@ public final class SwordSlashNeonRenderer {
         }
 
         float timeSec = (float) ((System.nanoTime() % 1_000_000_000_000L) / 1.0E9);
-        float bloomVal = mod.bloomStrength();
         float blurVal = mod.blurStrength();
 
         TextureTarget bloomOut = SharedPostTargets.captureSilhouetteBloom(
-                mainTarget, maskTarget, Math.max(bloomVal, 0.85F)
+                mainTarget, maskTarget, 0.85F
         );
         if (bloomOut == null) {
             return;
@@ -224,7 +241,21 @@ public final class SwordSlashNeonRenderer {
             }
         }
 
-        renderCompositePass(mainTarget, bloomOut, mod, masterAlpha, bloomVal, maxFadeAlpha, timeSec);
+        renderCompositePass(mainTarget, bloomOut, mod, masterAlpha, maxFadeAlpha, timeSec);
+        if (emissionDraw != null) {
+            StagedVertexBuffer.ExecuteInfo emissionInfo = buffer.getExecuteInfo(emissionDraw);
+            if (emissionInfo != null && emissionInfo.indexCount() > 0 && emissionInfo.indexBuffer() != null) {
+                ChinaHatBlurRenderer.renderHandBloom(mainTarget, emissionInfo, bloomVal);
+            }
+        }
+    }
+
+    private static void emitBloomVertex(VertexConsumer consumer, int position, int color, float u, float v,
+                                        float opacity) {
+        int argb = ColorMath.multiplyAlpha(quadColors[color], opacity);
+        consumer.addVertex(quadPositions[position], quadPositions[position + 1], quadPositions[position + 2])
+                .setUv(u, v)
+                .setColor((argb >>> 16) & 0xFF, (argb >>> 8) & 0xFF, argb & 0xFF, (argb >>> 24) & 0xFF);
     }
 
     private static void emitVertex(VertexConsumer consumer, float x, float y, float z, int argb) {
@@ -273,7 +304,6 @@ public final class SwordSlashNeonRenderer {
             TextureTarget bloomOut,
             SwordSlash mod,
             float masterAlpha,
-            float bloomStrength,
             float fadeAlpha,
             float timeSec
     ) {
@@ -301,7 +331,7 @@ public final class SwordSlashNeonRenderer {
                 0.22F,
                 2.0F,
                 mod.outlineWidth(),
-                bloomStrength
+                0.0F
         ));
         SCRATCH_MAT.setColumn(2, SCRATCH_COL.set(
                 timeSec,

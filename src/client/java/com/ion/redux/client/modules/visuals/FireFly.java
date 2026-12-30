@@ -2,6 +2,7 @@ package com.ion.redux.client.modules.visuals;
 
 import com.ion.redux.client.clickgui.GuiTheme;
 import com.ion.redux.client.core.event.EventTarget;
+import com.ion.redux.client.modules.settings.ModeSetting;
 import com.ion.redux.client.core.event.impl.EventRender3D;
 import com.ion.redux.client.modules.Category;
 import com.ion.redux.client.modules.Module;
@@ -27,6 +28,9 @@ public class FireFly extends Module {
     private static final int MAX_TRAIL_POINTS = 16;
     private static final float TRAIL_SAMPLE_INTERVAL = 0.036F;
 
+    private final ModeSetting glowStyle = addSetting(new ModeSetting(
+            "Свечение", "Классика", List.of("Классика", Render3DUtils.BLOOM)
+    ));
     private final ColorSetting color = addSetting(new ColorSetting("Цвет", Color.rgb(92, 118, 255)));
     private final SliderSetting count = addSetting(new SliderSetting("Количество", 48.0F, 8.0F, 120.0F, 1.0F));
     private final SliderSetting size = addSetting(new SliderSetting("Размер", 0.18F, 0.08F, 0.40F, 0.01F));
@@ -67,7 +71,7 @@ public class FireFly extends Module {
             return;
         }
 
-        Identifier glowTex = Render3DUtils.resolveGlowTexture();
+        Identifier glowTex = Render3DUtils.resolveGlowTexture(glowStyle.get());
         Identifier orbTex = Render3DUtils.resolveAssetTexture(ORBIZ_TEXTURE_KEY, ORBIZ_TEXTURE_PATH);
         if (glowTex == null && orbTex == null) {
             return;

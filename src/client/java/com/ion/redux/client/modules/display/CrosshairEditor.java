@@ -5,6 +5,7 @@ import com.ion.redux.client.clickgui.ModuleComponent;
 import com.ion.redux.client.gui.DesignIcon;
 import com.ion.redux.client.gui.MenuTheme;
 import com.mojang.blaze3d.platform.InputConstants;
+import com.ion.redux.client.modules.settings.ColorSetting;
 import com.ion.redux.client.modules.settings.TextSetting;
 import com.ion.redux.client.render.Render2DUtils;
 import com.ion.redux.client.render.blur.BlurType;
@@ -30,13 +31,15 @@ final class CrosshairEditor extends Screen {
     private static final float CLOSE_WIDTH = MenuTheme.SPACE_5;
     private final Screen parent;
     private final TextSetting pattern;
+    private final ColorSetting ink;
     private final BitSet pixels;
     private boolean mirror = true;
 
-    CrosshairEditor(Screen parent, TextSetting pattern) {
+    CrosshairEditor(Screen parent, TextSetting pattern, ColorSetting ink) {
         super(Component.literal(TITLE));
         this.parent = parent;
         this.pattern = pattern;
+        this.ink = ink;
         pixels = decode(pattern.get());
     }
 
@@ -96,7 +99,7 @@ final class CrosshairEditor extends Screen {
         float buttonY = buttonsY();
         float innerX = panelX() + INSET;
         float headerY = panelY() + INSET;
-        Color accent = GuiTheme.accentOnSurface();
+        Color pixelColor = ink.get();
 
         parent.extractRenderState(graphics, -1000, -1000, dt);
         Render2DUtils.nextStratum(graphics);
@@ -120,7 +123,7 @@ final class CrosshairEditor extends Screen {
         for (int i = 0; i < CELLS; i++) {
             int col = i % GRID;
             int row = i / GRID;
-            Color color = pixels.get(i) ? accent : col == CENTER || row == CENTER
+            Color color = pixels.get(i) ? pixelColor : col == CENTER || row == CENTER
                     ? MenuTheme.SURFACE_CONTROL_HOVER : MenuTheme.SURFACE_CONTROL;
             Render2DUtils.drawRoundedRect(graphics, x + col * cell, y + row * cell, cell - 1, cell - 1, 0, color);
         }

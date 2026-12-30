@@ -15,7 +15,6 @@ import com.ion.redux.client.modules.ModuleRegister;
 import com.ion.redux.client.modules.other.Sprint;
 import com.ion.redux.client.render.Render2DUtils;
 import com.ion.redux.client.render.Render3DUtils;
-import com.ion.redux.client.script.ScriptManager;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.HashSet;
 import java.util.Set;
@@ -47,7 +46,6 @@ public class ReduxClient implements ClientModInitializer {
 		Render3DUtils.init();
 		ModuleRegister.init();
 		ConfigManager.init();
-		ScriptManager.init();
 		AccountManager.init();
 		LiteApiClient.init();
 
@@ -66,7 +64,6 @@ public class ReduxClient implements ClientModInitializer {
 			Sprint.tick(client);
 			WindowName title = ModuleRegister.get(WindowName.class);
 			if (title != null && title.isEnabled()) client.updateTitle();
-			ScriptManager.onTick();
 			while (clickGuiKey.consumeClick()) {
 				if (client.gui.screen() == null) {
 					openClickGui();
@@ -119,7 +116,6 @@ public class ReduxClient implements ClientModInitializer {
 			Render3DUtils.begin(event);
 			try {
 				eventBus.post(event);
-				ScriptManager.onRender3D(event);
 			} finally {
 				Render3DUtils.end();
 			}

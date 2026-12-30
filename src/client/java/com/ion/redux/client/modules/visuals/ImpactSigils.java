@@ -1,6 +1,8 @@
 package com.ion.redux.client.modules.visuals;
 
+import com.ion.redux.client.render.Render3DUtils;
 import com.ion.redux.client.core.event.EventTarget;
+import java.util.List;
 import com.ion.redux.client.core.event.impl.EventAttack;
 import com.ion.redux.client.core.event.impl.EventRender3D;
 import com.ion.redux.client.gui.MenuTheme;
@@ -20,6 +22,9 @@ import net.minecraft.world.phys.Vec3;
 public final class ImpactSigils extends Module {
     private static final Identifier SIGIL = Identifier.fromNamespaceAndPath("redux", "textures/effects/impact_sigil.png");
     private static final String DEFAULT_TEXTURE = "Собственная";
+    private final ModeSetting glowStyle = addSetting(new ModeSetting(
+            "Свечение", "Классика", List.of("Классика", Render3DUtils.BLOOM)
+    ));
     private final ModeSetting texture = addSetting(new ModeSetting("Текстура", DEFAULT_TEXTURE,
             MarkerTextures.withDefault(DEFAULT_TEXTURE)));
     private final SliderSetting size = addSetting(new SliderSetting("Размер", 0.8F, 0.3F, 1.5F, 0.05F));
@@ -65,7 +70,7 @@ public final class ImpactSigils extends Module {
             float alpha = TargetESP.hitAlpha(seconds, lifetime);
             Vec3 pos = impact.pos().lerp(event.cameraPos(), 0.025);
             EffectSprite.billboard(sprite, pos, size.floatValue() * (0.32F + eased),
-                    impact.turn() + t * rotation.floatValue(), accent.multiplyAlpha(alpha));
+                    impact.turn() + t * rotation.floatValue(), accent.multiplyAlpha(alpha), glowStyle.get());
         }
     }
 }

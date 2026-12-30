@@ -1,13 +1,12 @@
 package com.ion.redux.client.mixin.gui;
 
+import com.ion.redux.client.gui.MenuBackgroundRenderer;
+
 import com.ion.redux.client.clickgui.ClickGuiScreen;
 import com.ion.redux.client.gui.MainMenuScreen;
 import com.ion.redux.client.gui.ReduxMultiplayerScreen;
-import com.ion.redux.client.gui.ReduxPauseScreen;
 import com.ion.redux.client.gui.ReduxResourcePacksScreen;
-import com.ion.redux.client.gui.ReduxSettingsScreen;
 import com.ion.redux.client.gui.ReduxSingleplayerScreen;
-import com.ion.redux.client.gui.ReduxWorldOptionsScreen;
 import com.ion.redux.client.gui.account.AccountSwitcherScreen;
 import com.ion.redux.client.render.Render2DUtils;
 import com.ion.redux.client.render.color.Color;
@@ -36,13 +35,11 @@ public abstract class ScreenStyleMixin {
     @Unique
     private boolean redux$isCustomManaged() {
         Object self = this;
-        return self instanceof MainMenuScreen
-                || self instanceof ReduxPauseScreen
+        return MenuBackgroundRenderer.usesVanillaMenu()
+                || self instanceof MainMenuScreen
                 || self instanceof AccountSwitcherScreen
                 || self instanceof ReduxMultiplayerScreen
                 || self instanceof ReduxSingleplayerScreen
-                || self instanceof ReduxSettingsScreen
-                || self instanceof ReduxWorldOptionsScreen
                 || self instanceof ReduxResourcePacksScreen
                 || self instanceof ClickGuiScreen
                 || self instanceof ChatScreen;

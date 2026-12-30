@@ -5,6 +5,8 @@ import com.ion.redux.client.core.event.EventTarget;
 import com.ion.redux.client.core.event.impl.EventDisplay;
 import com.ion.redux.client.modules.Category;
 import com.ion.redux.client.gui.DesignIcon;
+import com.ion.redux.client.gui.MenuTheme;
+import com.ion.redux.client.modules.settings.ModeSetting;
 import com.ion.redux.client.modules.Module;
 import com.ion.redux.client.modules.settings.BooleanSetting;
 import com.ion.redux.client.modules.settings.MultiModeSetting;
@@ -26,11 +28,17 @@ import net.minecraft.client.multiplayer.ServerData;
 
 public class AppleWatermark extends Module implements HudPreviewable {
     public static final String STYLE_CLASSIC = "Классик";
+    public static final String STYLE_SINGLE_LINE = "Одна строка";
     public static final String STYLE_MONO = "Моно";
     public static final String STYLE_BLOCK = "Блок";
     public static final String STYLE_GRAPHITE = "Графит";
     public static final String STYLE_STRIP = "Лента";
     public static final String STYLE_ISLAND = "Остров";
+
+    private static final String ALIGN_FREE = "Свободно";
+    private static final String ALIGN_LEFT = "Слева";
+    private static final String ALIGN_CENTER = "По центру";
+    private static final String ALIGN_RIGHT = "Справа";
 
     private static final String OPT_USER = "Игрок";
     private static final String OPT_FPS = "FPS";
@@ -40,7 +48,8 @@ public class AppleWatermark extends Module implements HudPreviewable {
     private static final String OPT_SERVER = "Сервер";
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
 
-    private static final float ROW1_H = 19.0F;
+    static final float ROW1_H = 19.0F;
+    static final float SINGLE_LINE_PADDING = MenuTheme.SPACE_2;
     private static final float ROW2_H = 19.0F;
     private static final float ROW_GAP = 2.0F;
 
@@ -66,6 +75,10 @@ public class AppleWatermark extends Module implements HudPreviewable {
                 || connection != System.identityHashCode(Minecraft.getInstance().getConnection()) ? "–" : Integer.toString(tps);
     }
 
+    private final ModeSetting watermarkStyle = addSetting(new ModeSetting("Стиль", STYLE_CLASSIC,
+            List.of(STYLE_CLASSIC, STYLE_SINGLE_LINE)));
+    private final ModeSetting alignment = addSetting(new ModeSetting("Выравнивание", ALIGN_FREE,
+            List.of(ALIGN_FREE, ALIGN_LEFT, ALIGN_CENTER, ALIGN_RIGHT)));
     private final MultiModeSetting elements = addSetting(new MultiModeSetting(
             "Элементы",
             List.of(OPT_USER, OPT_FPS, OPT_PING, OPT_TIME, OPT_COORDS, OPT_SERVER),
@@ -133,7 +146,7 @@ public class AppleWatermark extends Module implements HudPreviewable {
         smoothFps = AppleGlass.lerp(smoothFps, mc.getFps(), 5.0F, dt);
         int fps = Math.max(0, Math.round(smoothFps));
         int ping = AppleGlass.getPing(mc);
-        String user = mc.player != null ? mc.player.getScoreboardName() : "Player";
+        String user = DiscordWatermarkProfile.displayName(mc, elements.isEnabled(OPT_USER));
         String timeStr = LocalTime.now().format(TIME_FMT);
         String coordStr = mc.player != null
                 ? String.format(Locale.ROOT, "%d, %d, %d",
@@ -152,40 +165,50 @@ public class AppleWatermark extends Module implements HudPreviewable {
             return;
         }
 
-        String style = STYLE_CLASSIC;
+        String style = watermarkStyle.get();
         float[] targetSize = computeBounds(style, data);
         if (style.equals(STYLE_CLASSIC)) {
             float targetR1 = data.hasIdentity() ? computeRow1Width(data) : 0.0F;
             float targetR2 = data.hasStats() ? computeRow2Width(data) : 0.0F;
             smoothRow1W = smoothRow1W < 0.0F ? targetR1 : AppleGlass.lerp(smoothRow1W, targetR1, 12.0F, dt);
             smoothRow2W = smoothRow2W < 0.0F ? targetR2 : AppleGlass.lerp(smoothRow2W, targetR2, 12.0F, dt);
-            targetSize[0] = Math.max(data.hasIdentity() ? smoothRow1W : 0.0F, data.hasStats() ? smoothRow2W : 0.0F);
+            if (alignment.is(ALIGN_FREE)) {
+                targetSize[0] = Math.max(data.hasIdentity() ? smoothRow1W : 0.0F, data.hasStats() ? smoothRow2W : 0.0F);
+            }
         }
 
         smoothW = smoothW < 0.0F ? targetSize[0] : AppleGlass.lerp(smoothW, targetSize[0], 14.0F, dt);
         smoothH = smoothH < 0.0F ? targetSize[1] : AppleGlass.lerp(smoothH, targetSize[1], 14.0F, dt);
 
         float scale = scaleSetting.floatValue() * AppleGlass.hudScale();
-        float boundW = style.equals(STYLE_CLASSIC) ? targetSize[0] : smoothW;
-        float boundH = style.equals(STYLE_CLASSIC) ? targetSize[1] : smoothH;
+        float boundW = style.equals(STYLE_CLASSIC) || style.equals(STYLE_SINGLE_LINE) ? targetSize[0] : smoothW;
+        float boundH = style.equals(STYLE_CLASSIC) || style.equals(STYLE_SINGLE_LINE) ? targetSize[1] : smoothH;
         float scaledW = boundW * scale;
         float scaledH = boundH * scale;
         float dragRadius = switch (style) {
             case STYLE_GRAPHITE, STYLE_BLOCK -> AppleGlass.RADIUS_CONTROL;
             case STYLE_CLASSIC, STYLE_STRIP -> AppleGlass.RADIUS_SMALL;
+            case STYLE_SINGLE_LINE -> MenuTheme.RADIUS_SMALL;
             default -> 10.0F;
         };
 
-        float[] pos = HudDragManager.begin(graphics, "watermark", "Watermark", DisplayUtil.width() / 2 - 468 * AppleGlass.hudScale(), DisplayUtil.height() / 2 - 258 * AppleGlass.hudScale(), scaledW, scaledH, dragRadius * scale);
+        float screenWidth = DisplayUtil.width();
+        float margin = MenuTheme.SPACE_2 * AppleGlass.hudScale();
+        float alignedX = switch (alignment.get()) {
+            case ALIGN_LEFT -> margin;
+            case ALIGN_CENTER -> Math.max(0.0F, (screenWidth - scaledW) * 0.5F);
+            case ALIGN_RIGHT -> Math.max(margin, screenWidth - scaledW - margin);
+            default -> Float.NaN;
+        };
+        float[] pos = HudDragManager.begin(graphics, "watermark", "Watermark",
+                screenWidth / 2 - 468 * AppleGlass.hudScale(),
+                DisplayUtil.height() / 2 - 258 * AppleGlass.hudScale(), scaledW, scaledH, dragRadius * scale, alignedX);
         try {
             graphics.pose().pushMatrix();
             graphics.pose().translate(pos[0], pos[1]);
             graphics.pose().scale(scale, scale);
             try {
-                renderStyle(graphics, style, data,
-                        data.hasIdentity() ? (style.equals(STYLE_CLASSIC) ? smoothRow1W : boundW) : 0.0F,
-                        data.hasStats() ? (style.equals(STYLE_CLASSIC) ? smoothRow2W : boundW) : 0.0F,
-                        boundW, boundH, 1.0F);
+                renderStyle(graphics, style, data, boundW, boundH, 1.0F);
             } finally {
                 graphics.pose().popMatrix();
             }
@@ -197,6 +220,7 @@ public class AppleWatermark extends Module implements HudPreviewable {
 
     private float[] computeBounds(String style, WatermarkData d) {
         return switch (style) {
+            case STYLE_SINGLE_LINE -> new float[]{singleLine(null, d, 0), ROW1_H};
             case STYLE_MONO -> new float[]{computeMonoWidth(d), ROW1_H};
             case STYLE_BLOCK -> computeBlockBounds(d);
             case STYLE_GRAPHITE -> computeGraphiteBounds(d);
@@ -212,15 +236,57 @@ public class AppleWatermark extends Module implements HudPreviewable {
     }
 
     private void renderStyle(GuiGraphicsExtractor graphics, String style, WatermarkData d,
-                             float row1W, float row2W, float boundW, float boundH, float alpha) {
+                             float boundW, float boundH, float alpha) {
         switch (style) {
+            case STYLE_SINGLE_LINE -> {
+                AppleGlass.drawCard(graphics, 0, 0, boundW, boundH, MenuTheme.RADIUS_SMALL, alpha, false);
+                singleLine(graphics, d, alpha);
+            }
             case STYLE_MONO -> renderMono(graphics, boundW, alpha, d);
             case STYLE_BLOCK -> renderBlock(graphics, alpha, d);
             case STYLE_GRAPHITE -> renderGraphite(graphics, boundW, boundH, alpha, d);
             case STYLE_STRIP -> renderStrip(graphics, boundW, alpha, d);
             case STYLE_ISLAND -> renderIsland(graphics, boundW, alpha, d);
-            default -> renderClassicRows(graphics, 0.0F, 0.0F, row1W, row2W, alpha, d);
+            default -> renderClassicRows(graphics, boundW, alpha, d);
         }
+    }
+
+
+    private static float singleLine(GuiGraphicsExtractor graphics, WatermarkData d, float alpha) {
+        List<MetricTile> items = new ArrayList<>();
+        if (d.brand()) items.add(new MetricTile(Fonts.ICONS2, "", "Brand", "Redux"));
+        if (d.showUser()) items.add(new MetricTile(Fonts.ICONS2, "", "User", d.user()));
+        if (d.showFps()) items.add(new MetricTile(Fonts.ICONS2, "", "FPS", d.fps() + " fps"));
+        if (d.showPing()) items.add(new MetricTile(Fonts.ICONS2, "", "Ping", d.ping() + " ms"));
+        if (d.showTps()) items.add(new MetricTile(Fonts.ICONS2, "", "TPS", tpsText() + " tps"));
+        if (d.showTime()) items.add(new MetricTile(Fonts.ICONS2, "", "Time", d.timeStr()));
+        if (d.showCoords()) items.add(new MetricTile(Fonts.ICONS2, "", "XYZ", d.coordStr()));
+        if (d.showServer()) items.add(new MetricTile(Fonts.ICONS2, "", "Server", d.serverStr()));
+
+        float x = SINGLE_LINE_PADDING;
+        float cy = ROW1_H / 2;
+        for (int i = 0; i < items.size(); i++) {
+            MetricTile item = items.get(i);
+            if (i > 0) {
+                if (graphics != null && d.dividers()) {
+                    Render2DUtils.drawCircle(graphics, x + MenuTheme.SPACE_1, cy, 1.0F,
+                            AppleGlass.textMuted().multiplyAlpha(alpha));
+                }
+                x += MenuTheme.SPACE_2;
+            }
+            if (d.icons()) {
+                if (graphics != null) {
+                    drawMetricIcon(graphics, item, x + MenuTheme.SPACE_1, cy, alpha);
+                }
+                x += MenuTheme.SPACE_3;
+            }
+            if (graphics != null) {
+                AppleGlass.drawText(graphics, item.value(), x, cy, 6.5F,
+                        AppleGlass.textPrimary().multiplyAlpha(alpha));
+            }
+            x += AppleGlass.textWidth(item.value(), 6.5F);
+        }
+        return x + SINGLE_LINE_PADDING;
     }
 
     // --- Shared helpers ---
@@ -298,16 +364,7 @@ public class AppleWatermark extends Module implements HudPreviewable {
             if (g != null) {
                 AppleGlass.drawCard(g, cursor, y, w, h, AppleGlass.RADIUS_SMALL, alpha, false);
                 if (d.icons()) {
-                    DesignIcon icon = switch (tile.label()) {
-                        case "Brand" -> DesignIcon.WING;
-                        case "User" -> DesignIcon.USER;
-                        case "Time" -> DesignIcon.CLOCK;
-                        case "Server" -> DesignIcon.SERVER;
-                        case "FPS" -> DesignIcon.SCREEN;
-                        case "Ping" -> DesignIcon.SIGNAL;
-                        default -> DesignIcon.STACK;
-                    };
-                    icon.draw(g, cursor + 10.5f, y + h / 2, 7, AppleGlass.iconColor().multiplyAlpha(alpha));
+                    drawMetricIcon(g, tile, cursor + 10.5f, y + h / 2, alpha);
                 }
                 float tx = cursor + (d.icons() ? 17 : 7);
                 AppleGlass.drawText(g, tile.value(), tx, y + h / 2, 6.5f, AppleGlass.textPrimary().multiplyAlpha(alpha));
@@ -319,12 +376,41 @@ public class AppleWatermark extends Module implements HudPreviewable {
         return Math.max(0, cursor - x - gap);
     }
 
+    private static void drawMetricIcon(GuiGraphicsExtractor graphics, MetricTile tile,
+                                       float x, float y, float alpha) {
+        if (tile.label().equals("User") && DiscordWatermarkProfile.drawAvatar(graphics, x, y, alpha)) {
+            return;
+        }
+        DesignIcon icon = switch (tile.label()) {
+            case "Brand" -> DesignIcon.WING;
+            case "User" -> DesignIcon.USER;
+            case "Time" -> DesignIcon.CLOCK;
+            case "Server" -> DesignIcon.SERVER;
+            case "FPS" -> DesignIcon.SCREEN;
+            case "Ping" -> DesignIcon.SIGNAL;
+            default -> DesignIcon.STACK;
+        };
+        icon.draw(graphics, x, y, 7, AppleGlass.iconColor().multiplyAlpha(alpha));
+    }
+
     private float computeRow1Width(WatermarkData d) { return metricRow(null, d, true, 0, 0, 0); }
     private float computeRow2Width(WatermarkData d) { return metricRow(null, d, false, 0, 0, 0); }
 
-    private void renderClassicRows(GuiGraphicsExtractor g, float x, float y, float w1, float w2, float alpha, WatermarkData d) {
-        if (d.hasIdentity()) metricRow(g, d, true, x, y, alpha);
-        if (d.hasStats()) metricRow(g, d, false, x, y + (d.hasIdentity() ? ROW1_H + ROW_GAP : 0), alpha);
+    private void renderClassicRows(GuiGraphicsExtractor graphics, float width, float alpha, WatermarkData data) {
+        float rowFactor = switch (alignment.get()) {
+            case ALIGN_CENTER -> 0.5F;
+            case ALIGN_RIGHT -> 1.0F;
+            default -> 0.0F;
+        };
+        if (data.hasIdentity()) {
+            float x = rowFactor == 0 ? 0 : (width - computeRow1Width(data)) * rowFactor;
+            metricRow(graphics, data, true, x, 0, alpha);
+        }
+        if (data.hasStats()) {
+            float x = rowFactor == 0 ? 0 : (width - computeRow2Width(data)) * rowFactor;
+            float y = data.hasIdentity() ? ROW1_H + ROW_GAP : 0;
+            metricRow(graphics, data, false, x, y, alpha);
+        }
     }
 
     private float computeMonoWidth(WatermarkData d) {
@@ -832,7 +918,7 @@ public class AppleWatermark extends Module implements HudPreviewable {
     @Override
     public void renderPreview(GuiGraphicsExtractor graphics, float x, float y, float width, float height, float alpha, float dt) {
         Minecraft mc = Minecraft.getInstance();
-        String user = mc.player != null ? mc.player.getScoreboardName() : "Player";
+        String user = DiscordWatermarkProfile.displayName(mc, elements.isEnabled(OPT_USER));
         int ping = mc.player != null ? AppleGlass.getPing(mc) : 24;
         int fps = Math.max(0, mc.getFps() > 0 ? mc.getFps() : 144);
         String timeStr = LocalTime.now().format(TIME_FMT);
@@ -852,12 +938,10 @@ public class AppleWatermark extends Module implements HudPreviewable {
             return;
         }
 
-        String style = STYLE_CLASSIC;
+        String style = watermarkStyle.get();
         float[] bounds = computeBounds(style, data);
-        float r1w = data.hasIdentity() ? computeRow1Width(data) : 0.0F;
-        float r2w = data.hasStats() ? computeRow2Width(data) : 0.0F;
 
         HudPreviewable.withCenteredScale(graphics, x, y, width, height, bounds[0], bounds[1], 6.0F, 0.92F, () ->
-                renderStyle(graphics, style, data, r1w, r2w, bounds[0], bounds[1], alpha));
+                renderStyle(graphics, style, data, bounds[0], bounds[1], alpha));
     }
 }

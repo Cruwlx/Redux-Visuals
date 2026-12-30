@@ -12,7 +12,6 @@ import com.ion.redux.client.modules.settings.GroupSetting;
 import com.ion.redux.client.modules.settings.ModeSetting;
 import com.ion.redux.client.modules.settings.SliderSetting;
 import com.ion.redux.client.render.Render3DUtils;
-import com.ion.redux.client.render.box.BoxNeonRenderer;
 import com.ion.redux.client.render.color.Color;
 import com.ion.redux.client.render.color.ColorMath;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -44,8 +43,6 @@ public class DestroyFX extends Module {
     private static final String ANIM_SPIN = "Spin";
     private static final String ANIM_PULSE = "Pulse";
 
-    private static final String CRACK_SCANNER = "Сканер";
-    private static final String CRACK_NEON = "Неон";
 
     private static final int MAX_ACTIVE_BLOCKS = 128;
 
@@ -76,11 +73,6 @@ public class DestroyFX extends Module {
 
     private final GroupSetting crackGroup = addSetting(new GroupSetting("Индикатор ломания"));
     private final BooleanSetting replaceCracks = addSetting(new BooleanSetting("Заменять трещины", true));
-    private final ModeSetting crackStyle = addSetting(new ModeSetting(
-            "Стиль",
-            CRACK_SCANNER,
-            List.of(CRACK_SCANNER, CRACK_NEON)
-    ).visible(replaceCracks::isEnabled));
     private final ColorSetting crackColor = addSetting(new ColorSetting(
             "Цвет",
             Color.rgba(127, 147, 255, 220)
@@ -280,7 +272,6 @@ public class DestroyFX extends Module {
             return;
         }
 
-        String style = crackStyle.get();
         double timeSec = (nowNs % 1_000_000_000_000L) / 1.0E9;
         long localKey = Long.MIN_VALUE;
 
@@ -302,7 +293,7 @@ public class DestroyFX extends Module {
                     }
                     localKey = pos.asLong();
                     renderCrackOverlay(event, level, pos, state, Math.clamp(smoothBreakProgress, 0.01F, 1.0F),
-                            style, baseArgb, timeSec, camX, camY, camZ);
+                            baseArgb, timeSec);
                 } else {
                     trackedBreakPos = null;
                     smoothBreakProgress = 0.0F;
@@ -323,7 +314,7 @@ public class DestroyFX extends Module {
                     continue;
                 }
                 renderCrackOverlay(event, level, ext.pos, ext.state, ext.progress,
-                        style, baseArgb, timeSec, camX, camY, camZ);
+                        baseArgb, timeSec);
             }
         }
     }
@@ -334,12 +325,8 @@ public class DestroyFX extends Module {
             BlockPos pos,
             BlockState state,
             float progress,
-            String style,
             int baseArgb,
-            double timeSec,
-            double camX,
-            double camY,
-            double camZ
+            double timeSec
     ) {
         AABB bounds = resolveBlockBounds(level, pos, state);
         double pad = 0.004;
@@ -354,33 +341,7 @@ public class DestroyFX extends Module {
         int tintedArgb = ColorMath.lerp(baseArgb, ColorMath.brighter(baseArgb, 0.55F), hot * 0.7F);
         float pulse = 0.90F + 0.10F * (float) Math.sin(timeSec * (8.0 + progress * 14.0));
 
-        if (CRACK_SCANNER.equals(style)) {
-            drawScannerOverlay(x0, y0, z0, x1, y1, z1, progress, tintedArgb, pulse);
-        } else {
-            int primary = 0xFF000000 | (tintedArgb & 0xFFFFFF);
-            int secondary = GuiTheme.isTwoColorMode()
-                    ? (0xFF000000 | (GuiTheme.resolveSecondaryArgb(crackColor, 1.0F) & 0xFFFFFF))
-                    : (0xFF000000 | (ColorMath.brighter(primary, 0.28F) & 0xFFFFFF));
-            int headGlow = 0xFF000000 | (ColorMath.brighter(secondary, 0.22F) & 0xFFFFFF);
-            float baseAlpha = Math.clamp((baseArgb >>> 24) / 255.0F, 0.0F, 1.0F);
-            float fadeMult = Math.clamp(0.32F + 0.68F * progress, 0.0F, 1.0F);
-            BoxNeonRenderer.configureGroup(
-                    BoxNeonRenderer.GROUP_DESTROY,
-                    primary,
-                    secondary,
-                    headGlow,
-                    baseAlpha,
-                    0.75F + 0.55F * progress,
-                    1.35F + 1.85F * progress,
-                    0.65F + 0.90F * progress,
-                    fadeMult
-            );
-            BoxNeonRenderer.addBoxRel(
-                    BoxNeonRenderer.GROUP_DESTROY,
-                    (float) (x0 - camX), (float) (y0 - camY), (float) (z0 - camZ),
-                    (float) (x1 - camX), (float) (y1 - camY), (float) (z1 - camZ)
-            );
-        }
+        drawScannerOverlay(x0, y0, z0, x1, y1, z1, progress, tintedArgb, pulse);
     }
 
     private static void drawScannerOverlay(

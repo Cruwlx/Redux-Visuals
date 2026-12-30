@@ -48,6 +48,9 @@ public class HitEffect extends Module {
 
     private static volatile @Nullable HitEffect instance;
 
+    private final ModeSetting glowStyle = addSetting(new ModeSetting(
+            "Свечение", "Классика", List.of("Классика", Render3DUtils.BLOOM)
+    ));
     private final MultiModeSetting modes = addSetting(new MultiModeSetting(
             "Режим",
             List.of(MODE_BUBBLE, MODE_BLUR),
@@ -57,8 +60,9 @@ public class HitEffect extends Module {
             "Цели",
             TARGET_ALL,
             List.of(TARGET_ALL, TARGET_PLAYERS)
-    ));
-    private final ColorSetting color = addSetting(new ColorSetting("Цвет", Color.rgb(127, 147, 255)));
+    ).visible(() -> !modes.get().isEmpty()));
+    private final ColorSetting color = addSetting(new ColorSetting("Цвет", Color.rgb(127, 147, 255))
+            .visible(() -> !modes.get().isEmpty()));
 
     private final SliderSetting bubbleSize = addSetting(
             new SliderSetting("Размер", 0.95F, 0.35F, 2.20F, 0.05F)
@@ -259,7 +263,7 @@ public class HitEffect extends Module {
         float skyBrightness = Math.max(Ambience.getSkyBrightnessFactor(event.partialTicks()), 0.88F);
         int secondaryArgb = GuiTheme.resolveSecondaryArgb(color, skyBrightness);
 
-        Identifier glowTex = Render3DUtils.resolveGlowTexture();
+        Identifier glowTex = Render3DUtils.resolveGlowTexture(glowStyle.get());
         if (glowTex != null) {
             for (int i = 0; i < bubbles.size(); i++) {
                 bubbles.get(i).renderBackground(glowTex, GLOW_SIZE, GLOW_INTENSITY, skyBrightness, secondaryArgb);

@@ -1,7 +1,9 @@
 package com.ion.redux.client.mixin.gui;
 
+import com.ion.redux.client.gui.MenuBackgroundRenderer;
+
+import com.ion.redux.client.clickgui.GuiTheme;
 import com.ion.redux.client.gui.MenuTheme;
-import com.ion.redux.client.modules.display.AppleGlass;
 import com.ion.redux.client.render.Render2DUtils;
 import com.ion.redux.client.render.color.Color;
 import com.ion.redux.client.render.text.Text;
@@ -35,13 +37,13 @@ public abstract class AbstractSliderButtonMixin extends AbstractWidget {
 
     @Inject(method = "extractWidgetRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V", at = @At("HEAD"), cancellable = true)
     private void redux$drawGlassSlider(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+        if (MenuBackgroundRenderer.usesVanillaMenu()) return;
         ci.cancel();
         long now = System.nanoTime();
         float dt = Math.clamp((now - redux$lastNanos) / 1.0E9F, 0.001F, 0.05F);
         redux$lastNanos = now;
 
-        float target = (this.active && this.isHoveredOrFocused()) ? 1.0F : 0.0F;
-        redux$hover = AppleGlass.lerp(redux$hover, target, 14.0F, dt);
+        redux$hover = GuiTheme.updateHover(redux$hover, this.active && this.isHoveredOrFocused(), dt);
 
         float x = this.getX();
         float y = this.getY();

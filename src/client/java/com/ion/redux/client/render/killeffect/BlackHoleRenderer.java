@@ -14,6 +14,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.oit.OitPipelineSet;
 import net.minecraft.client.renderer.rendertype.RenderSetup;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.TextureTransform;
 import net.minecraft.core.BlockPos;
@@ -174,26 +176,29 @@ public final class BlackHoleRenderer {
     }
 
     public static void flush(EventRender3D event) {
-        activeEvent = null;
-        int s = slot;
-        flushBatch(event, SCORCH_SOOT_SLOTS[s], SCORCH_SOOT_RT);
-        flushBatch(event, SCORCH_CRACKS_SLOTS[s], SCORCH_CRACKS_RT);
-        flushBatch(event, SMOKE_SLOTS[s], SMOKE_RT);
-        flushBatch(event, DISK_SLOTS[s], DISK_RT);
-        flushBatch(event, VOID_SLOTS[s], VOID_RT);
-        flushBatch(event, PHOTON_SLOTS[s], PHOTON_RING_RT);
-        flushBatch(event, SHOCKWAVE_SLOTS[s], SHOCKWAVE_RT);
-        flushBatch(event, FIREBALL_SLOTS[s], FIREBALL_RT);
+        flush(event.collector(), event.poseStack(), slot);
     }
 
-    private static void flushBatch(EventRender3D event, QuadBatch batch, RenderType renderType) {
+    public static void flush(SubmitNodeCollector collector, PoseStack poseStack, int targetSlot) {
+        activeEvent = null;
+        flushBatch(collector, poseStack, SCORCH_SOOT_SLOTS[targetSlot], SCORCH_SOOT_RT);
+        flushBatch(collector, poseStack, SCORCH_CRACKS_SLOTS[targetSlot], SCORCH_CRACKS_RT);
+        flushBatch(collector, poseStack, SMOKE_SLOTS[targetSlot], SMOKE_RT);
+        flushBatch(collector, poseStack, DISK_SLOTS[targetSlot], DISK_RT);
+        flushBatch(collector, poseStack, VOID_SLOTS[targetSlot], VOID_RT);
+        flushBatch(collector, poseStack, PHOTON_SLOTS[targetSlot], PHOTON_RING_RT);
+        flushBatch(collector, poseStack, SHOCKWAVE_SLOTS[targetSlot], SHOCKWAVE_RT);
+        flushBatch(collector, poseStack, FIREBALL_SLOTS[targetSlot], FIREBALL_RT);
+    }
+
+    private static void flushBatch(SubmitNodeCollector collector, PoseStack poseStack, QuadBatch batch, RenderType renderType) {
         int count = batch.count;
         if (count == 0) {
             return;
         }
         float[] data = batch.data;
         int[] argb = batch.argb;
-        event.collector().submitCustomGeometry(event.poseStack(), renderType, (pose, consumer) -> {
+        collector.submitCustomGeometry(poseStack, renderType, (pose, consumer) -> {
             for (int i = 0; i < count; i++) {
                 int d = i * 5;
                 int c = argb[i];

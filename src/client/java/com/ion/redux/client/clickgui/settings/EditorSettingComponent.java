@@ -1,6 +1,7 @@
 package com.ion.redux.client.clickgui.settings;
 
 import com.ion.redux.client.clickgui.ModuleComponent;
+import com.ion.redux.client.clickgui.GuiTheme;
 import com.ion.redux.client.gui.MenuTheme;
 import com.ion.redux.client.render.Render2DUtils;
 import com.ion.redux.client.render.color.Color;
@@ -9,6 +10,8 @@ import com.ion.redux.client.modules.settings.ActionSetting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 final class EditorSettingComponent extends SettingComponent<ActionSetting> {
+    private float hoverProgress;
+
     EditorSettingComponent(ActionSetting setting) {
         super(setting);
     }
@@ -24,7 +27,8 @@ final class EditorSettingComponent extends SettingComponent<ActionSetting> {
         this.x = x;
         this.y = y;
         this.width = width;
-        var fill = isHovered(mouseX, mouseY) ? MenuTheme.SURFACE_CONTROL_HOVER : MenuTheme.SURFACE_CONTROL;
+        hoverProgress = GuiTheme.updateHover(hoverProgress, isHovered(mouseX, mouseY), dt);
+        var fill = MenuTheme.SURFACE_CONTROL.lerp(MenuTheme.SURFACE_CONTROL_HOVER, hoverProgress);
         Render2DUtils.drawRoundedRect(graphics, x + MenuTheme.SPACE_1, y + 2, width - MenuTheme.SPACE_2,
                 height() - 4, MenuTheme.RADIUS_SMALL, fill.multiplyAlpha(alpha));
         MenuTheme.drawCenteredText(graphics, setting.name(), x + width * 0.5F, y + height() * 0.5F,

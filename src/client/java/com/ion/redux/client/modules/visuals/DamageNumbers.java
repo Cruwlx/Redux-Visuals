@@ -1,6 +1,8 @@
 package com.ion.redux.client.modules.visuals;
 
+import com.ion.redux.client.render.Render3DUtils;
 import com.ion.redux.client.core.event.EventTarget;
+import java.util.List;
 import com.ion.redux.client.core.event.impl.EventRender3D;
 import com.ion.redux.client.gui.MenuTheme;
 import com.ion.redux.client.modules.Category;
@@ -37,6 +39,9 @@ public final class DamageNumbers extends Module {
     private record Pending(LivingEntity target, float health, boolean localOnly, long until) {}
     private record Number(Vec3 pos, String digits, long born) {}
 
+    private final ModeSetting glowStyle = addSetting(new ModeSetting(
+            "Свечение", "Классика", List.of("Классика", Render3DUtils.BLOOM)
+    ));
     private final ModeSetting texture = addSetting(new ModeSetting("Текстура", DEFAULT_TEXTURE,
             MarkerTextures.withDefault(DEFAULT_TEXTURE)));
     private final SliderSetting size = addSetting(new SliderSetting("Размер цифр", 0.38F, 0.15F, 0.9F, 0.01F));
@@ -127,14 +132,14 @@ public final class DamageNumbers extends Module {
             var ink = color.multiplyAlpha(opacity);
             if (marker != null) {
                 float frameSize = glyphSize * (0.86F + 0.55F * number.digits().length());
-                EffectSprite.billboard(marker, center, frameSize, 0, ink);
+                EffectSprite.billboard(marker, center, frameSize, 0, ink, glowStyle.get());
             }
             for (int i = 0; i < number.digits().length(); i++) {
                 float offset = (i - (number.digits().length() - 1) * 0.5F) * glyphSize * 0.52F;
                 Vec3 pos = center.add(right.x * offset, right.y * offset, right.z * offset);
                 char glyph = number.digits().charAt(i);
                 Identifier sprite = glyph == '.' ? DECIMAL : DIGITS[glyph - '0'];
-                EffectSprite.billboard(sprite, pos, glyphSize, 0, ink);
+                EffectSprite.billboard(sprite, pos, glyphSize, 0, ink, glowStyle.get());
             }
         }
     }

@@ -3,14 +3,17 @@ package com.ion.redux.client.modules.visuals;
 import com.ion.redux.client.clickgui.GuiTheme;
 import com.ion.redux.client.modules.Category;
 import com.ion.redux.client.modules.Module;
+import com.ion.redux.client.modules.settings.BooleanSetting;
 import com.ion.redux.client.modules.settings.ColorSetting;
 import com.ion.redux.client.modules.settings.GroupSetting;
 import com.ion.redux.client.modules.settings.ModeSetting;
+import com.ion.redux.client.modules.settings.MultiModeSetting;
 import com.ion.redux.client.modules.settings.SliderSetting;
 import com.ion.redux.client.render.color.Color;
 import com.ion.redux.client.render.sky.SkyShaderRenderer;
 import com.ion.redux.client.render.weather.WeatherMode;
 import com.ion.redux.client.render.weather.WeatherWorldRenderer;
+import com.ion.redux.client.render.worldshader.WorldShaderPreset;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -41,6 +44,17 @@ public class Ambience extends Module {
     private static final String WORLD_RECOLOR_OFF = "Выкл";
     private static final String WORLD_RECOLOR_ON = "Вкл";
 
+    private static final String WS_FX_SUN_RAYS = "Лучи солнца";
+    private static final String WS_FX_BLOOM = "Свечение блоков";
+    private static final String WS_FX_SSAO = "Объёмные тени";
+    private static final String WS_FX_CONTACT = "Тени контакта";
+    private static final String WS_FX_WATER = "Вода и блики";
+    private static final String WS_FX_ATMOSPHERE = "Атмосфера";
+    private static final String WS_FX_TONEMAP = "Кино-цвет";
+    private static final String WS_FX_LENS = "Блик линзы";
+    private static final String WS_FX_VIGNETTE = "Виньетка";
+    private static final String WS_FX_SHARPEN = "Резкость";
+
     private static volatile @Nullable Ambience instance;
     private static boolean wasWorldRecolorActive;
     private static final ThreadLocal<Boolean> BYPASS_WEATHER_OVERRIDE = ThreadLocal.withInitial(() -> Boolean.FALSE);
@@ -64,7 +78,90 @@ public class Ambience extends Module {
     private final ColorSetting skyShaderColor = addSetting(new ColorSetting(
             "Цвет неба",
             Color.rgb(127, 147, 255)
-    ));
+    ).visible(() -> !skyShaderMode.is(SKY_SHADER_OFF)));
+
+    private final GroupSetting worldShaderGroup = addSetting(new GroupSetting("Шейдер"));
+    private final BooleanSetting worldShaderEnabled = addSetting(new BooleanSetting("Шейдер мира", false));
+    private final ModeSetting worldShaderPreset = addSetting(new ModeSetting(
+            "Стиль шейдера",
+            WorldShaderPreset.REALISM.displayName,
+            List.of(
+                    WorldShaderPreset.REALISM.displayName,
+                    WorldShaderPreset.GOLDEN_HOUR.displayName,
+                    WorldShaderPreset.CINEMA.displayName,
+                    WorldShaderPreset.VIVID.displayName,
+                    WorldShaderPreset.CLEAN.displayName
+            )
+    ).visible(worldShaderEnabled::isEnabled));
+    private final ModeSetting worldShaderQuality = addSetting(new ModeSetting(
+            "Качество",
+            WorldShaderPreset.Quality.MEDIUM.displayName,
+            List.of(
+                    WorldShaderPreset.Quality.LOW.displayName,
+                    WorldShaderPreset.Quality.MEDIUM.displayName,
+                    WorldShaderPreset.Quality.HIGH.displayName
+            )
+    ).visible(worldShaderEnabled::isEnabled));
+    private final MultiModeSetting worldShaderEffects = addSetting(new MultiModeSetting(
+            "Эффекты",
+            List.of(
+                    WS_FX_SUN_RAYS,
+                    WS_FX_BLOOM,
+                    WS_FX_SSAO,
+                    WS_FX_CONTACT,
+                    WS_FX_WATER,
+                    WS_FX_ATMOSPHERE,
+                    WS_FX_TONEMAP,
+                    WS_FX_LENS,
+                    WS_FX_VIGNETTE,
+                    WS_FX_SHARPEN
+            ),
+            List.of(
+                    WS_FX_SUN_RAYS,
+                    WS_FX_BLOOM,
+                    WS_FX_SSAO,
+                    WS_FX_CONTACT,
+                    WS_FX_WATER,
+                    WS_FX_ATMOSPHERE,
+                    WS_FX_TONEMAP,
+                    WS_FX_LENS,
+                    WS_FX_VIGNETTE,
+                    WS_FX_SHARPEN
+            )
+    ).visible(worldShaderEnabled::isEnabled));
+    private final SliderSetting worldShaderIntensity = addSetting(
+            new SliderSetting("Сила шейдера", 1.0F, 0.1F, 1.5F, 0.05F)
+                    .visible(worldShaderEnabled::isEnabled)
+    );
+    private final SliderSetting worldShaderGlow = addSetting(
+            new SliderSetting("Свечение", 0.72F, 0.0F, 1.5F, 0.05F)
+                    .visible(() -> worldShaderEnabled.isEnabled() && worldShaderEffects.isEnabled(WS_FX_BLOOM))
+    );
+    private final SliderSetting worldShaderRays = addSetting(
+            new SliderSetting("Лучи", 0.68F, 0.0F, 1.5F, 0.05F)
+                    .visible(() -> worldShaderEnabled.isEnabled() && worldShaderEffects.isEnabled(WS_FX_SUN_RAYS))
+    );
+    private final SliderSetting worldShaderShadows = addSetting(
+            new SliderSetting("Сила теней", 0.65F, 0.0F, 1.5F, 0.05F)
+                    .visible(() -> worldShaderEnabled.isEnabled()
+                            && (worldShaderEffects.isEnabled(WS_FX_SSAO) || worldShaderEffects.isEnabled(WS_FX_CONTACT)))
+    );
+    private final SliderSetting worldShaderExposure = addSetting(
+            new SliderSetting("Экспозиция", 1.05F, 0.65F, 1.60F, 0.02F)
+                    .visible(worldShaderEnabled::isEnabled)
+    );
+    private final SliderSetting worldShaderAtmosphere = addSetting(
+            new SliderSetting("Дымка", 0.55F, 0.0F, 1.5F, 0.05F)
+                    .visible(() -> worldShaderEnabled.isEnabled() && worldShaderEffects.isEnabled(WS_FX_ATMOSPHERE))
+    );
+    private final SliderSetting worldShaderSaturation = addSetting(
+            new SliderSetting("Насыщенность", 1.12F, 0.60F, 1.60F, 0.02F)
+                    .visible(worldShaderEnabled::isEnabled)
+    );
+    private final SliderSetting worldShaderChromatic = addSetting(
+            new SliderSetting("Аберрация", 0.18F, 0.0F, 1.0F, 0.02F)
+                    .visible(worldShaderEnabled::isEnabled)
+    );
 
     private final GroupSetting timeGroup = addSetting(new GroupSetting("Время"));
     private final ModeSetting timeMode = addSetting(new ModeSetting(
@@ -72,7 +169,8 @@ public class Ambience extends Module {
             TIME_VANILLA,
             List.of(TIME_VANILLA, TIME_CUSTOM, TIME_DAY, TIME_SUNSET, TIME_NIGHT, TIME_MIDNIGHT)
     ));
-    private final SliderSetting customTime = addSetting(new SliderSetting("Значение", 6000.0F, 0.0F, 24000.0F, 100.0F));
+    private final SliderSetting customTime = addSetting(new SliderSetting("Значение", 6000.0F, 0.0F, 24000.0F, 100.0F)
+            .visible(() -> timeMode.is(TIME_CUSTOM)));
 
     private final GroupSetting weatherGroup = addSetting(new GroupSetting("Погода"));
     private final ModeSetting weatherMode = addSetting(new ModeSetting(
@@ -90,7 +188,7 @@ public class Ambience extends Module {
     private final ColorSetting worldRecolorColor = addSetting(new ColorSetting(
             "Цвет освещения",
             Color.rgba(127, 147, 255, 200)
-    ));
+    ).visible(() -> worldRecolorMode.is(WORLD_RECOLOR_ON)));
 
     private long lastFogNanos;
     private boolean fogStateInitialized;
@@ -157,7 +255,7 @@ public class Ambience extends Module {
         }
         float targetA = Math.clamp((c1.alpha() / 255.0F) * fogDensity.floatValue(), 0.0F, 1.0F);
         float targetStart = fogStart.floatValue();
-        float targetEnd = Math.max(targetStart + 2.0F, fogEnd.floatValue());
+        float targetEnd = Math.max(targetStart + 1.0F, fogEnd.floatValue());
         float targetSkyEnd = Math.min(512.0F, Math.max(targetEnd, fogSkyEnd.floatValue()));
 
         WeatherMode weather = WeatherMode.fromSettingName(weatherMode.get());
@@ -171,9 +269,6 @@ public class Ambience extends Module {
             targetG = gray;
             targetB = gray;
             targetA = Math.min(0.95F, (0.90F - 0.02F * day) + rain * 0.04F + thunder * 0.03F);
-            targetStart = 10.0F - rain * 2.5F - thunder * 2.0F;
-            targetEnd = 96.0F - rain * 22.0F - thunder * 16.0F;
-            targetSkyEnd = 190.0F - rain * 36.0F - thunder * 22.0F;
         }
 
         if (!fogStateInitialized) {
@@ -198,12 +293,12 @@ public class Ambience extends Module {
 
         fogData.color.set(curR, curG, curB, curA);
         fogData.environmentalStart = curStart;
-        fogData.environmentalEnd = Math.max(curStart + 2.0F, curEnd);
+        fogData.environmentalEnd = Math.max(curStart + 1.0F, curEnd);
         float safeSkyEnd = Math.max(1.0F, curSkyEnd);
         fogData.skyEnd = safeSkyEnd;
         fogData.cloudEnd = Math.max(safeSkyEnd, fogData.cloudEnd);
-        fogData.renderDistanceStart = Math.max(fogData.renderDistanceStart, curStart);
-        fogData.renderDistanceEnd = Math.max(fogData.renderDistanceEnd, fogData.environmentalEnd);
+        fogData.renderDistanceStart = curStart;
+        fogData.renderDistanceEnd = fogData.environmentalEnd;
     }
 
     public static SkyShaderRenderer.Mode getSkyShaderMode() {
@@ -376,6 +471,35 @@ public class Ambience extends Module {
     public static boolean isWorldRecolorActive() {
         Ambience mod = instance;
         return mod != null && mod.isEnabled() && mod.worldRecolorMode.is(WORLD_RECOLOR_ON);
+    }
+
+    public static void fillWorldShaderSettings(WorldShaderPreset.Settings out) {
+        Ambience mod = instance;
+        if (mod == null || !mod.isEnabled() || !mod.worldShaderEnabled.isEnabled()) {
+            out.enabled = false;
+            return;
+        }
+        out.enabled = true;
+        out.preset = WorldShaderPreset.fromName(mod.worldShaderPreset.get());
+        out.quality = WorldShaderPreset.Quality.fromName(mod.worldShaderQuality.get());
+        out.sunRays = mod.worldShaderEffects.isEnabled(WS_FX_SUN_RAYS);
+        out.bloom = mod.worldShaderEffects.isEnabled(WS_FX_BLOOM);
+        out.ssao = mod.worldShaderEffects.isEnabled(WS_FX_SSAO);
+        out.contactShadows = mod.worldShaderEffects.isEnabled(WS_FX_CONTACT);
+        out.waterSSR = mod.worldShaderEffects.isEnabled(WS_FX_WATER);
+        out.atmosphere = mod.worldShaderEffects.isEnabled(WS_FX_ATMOSPHERE);
+        out.tonemap = mod.worldShaderEffects.isEnabled(WS_FX_TONEMAP);
+        out.lensFlare = mod.worldShaderEffects.isEnabled(WS_FX_LENS);
+        out.vignette = mod.worldShaderEffects.isEnabled(WS_FX_VIGNETTE);
+        out.sharpen = mod.worldShaderEffects.isEnabled(WS_FX_SHARPEN);
+        out.intensity = mod.worldShaderIntensity.floatValue();
+        out.glowScale = mod.worldShaderGlow.floatValue();
+        out.rayScale = mod.worldShaderRays.floatValue();
+        out.shadowScale = mod.worldShaderShadows.floatValue();
+        out.exposure = mod.worldShaderExposure.floatValue();
+        out.atmosphereScale = mod.worldShaderAtmosphere.floatValue();
+        out.saturationScale = mod.worldShaderSaturation.floatValue();
+        out.chromaticScale = mod.worldShaderChromatic.floatValue();
     }
 
     public static boolean shouldForceLightmapUpdate() {

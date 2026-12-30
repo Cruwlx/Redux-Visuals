@@ -89,13 +89,12 @@ public final class CommandManager {
                     return;
                 }
                 if (parts.length < 3) {
-                    sendInfo("Использование: .liteapi test <feature1> [feature2...] (например: .liteapi test fullbright targetesp scripts)");
+                    sendInfo("Использование: .liteapi test <feature1> [feature2...] (например: .liteapi test fullbright targetesp)");
                     return;
                 }
                 List<String> ids = Arrays.asList(parts).subList(2, parts.length);
                 LiteApiClient.applyBlocklist(ids);
-                sendInfo("Тестовый blocklist применён. Скрыты модули: " + LiteApiClient.blockedModuleNames()
-                        + (LiteApiClient.isFeatureBlocked("scripts") ? ", scripts" : ""));
+                sendInfo("Тестовый blocklist применён. Скрыты модули: " + LiteApiClient.blockedModuleNames());
             }
             case "clear" -> {
                 if (!DEV_ENV) {

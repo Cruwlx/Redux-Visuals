@@ -55,16 +55,29 @@ public class AttackParticles extends Module {
         lastLevel = null;
     }
 
+    int primaryArgb() {
+        return color.get().argb();
+    }
+
+    int secondaryArgb(int primary) {
+        return GuiTheme.isTwoColorMode() ? GuiTheme.resolveSecondaryArgb(color, 1.0F) : primary;
+    }
+
+    static float lighting(float partialTicks) {
+        return Math.max(Ambience.getSkyBrightnessFactor(partialTicks), 0.88F);
+    }
+
     @EventTarget
     public void onAttack(EventAttack event) {
-        int primaryArgb = color.get().argb();
+        int primaryArgb = primaryArgb();
         boolean twoColor = GuiTheme.isTwoColorMode();
-        int secondaryArgb = twoColor ? GuiTheme.resolveSecondaryArgb(color, 1.0F) : primaryArgb;
+        int secondaryArgb = secondaryArgb(primaryArgb);
+        float particleSize = size.floatValue() * (1.0F + 2.0F * size.normalized());
         particleSystem.spawnAttackBurst(
                 event.target(),
                 textures.get(),
                 proceduralModes.get(),
-                size.floatValue(),
+                particleSize,
                 Math.round(count.floatValue()),
                 lifetime.floatValue(),
                 primaryArgb,
@@ -88,7 +101,7 @@ public class AttackParticles extends Module {
             return;
         }
 
-        float skyBrightness = Math.max(Ambience.getSkyBrightnessFactor(event.partialTicks()), 0.88F);
+        float skyBrightness = lighting(event.partialTicks());
         particleSystem.updateAndRender(
                 mc.level,
                 event.cameraPos(),
@@ -97,7 +110,7 @@ public class AttackParticles extends Module {
                 spreadSpeed.floatValue(),
                 gravity.floatValue(),
                 skyBrightness,
-                true
+                true, null
         );
     }
 }

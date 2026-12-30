@@ -86,8 +86,9 @@ public final class DisplayBatcher {
         BatchRenderState target = null;
         for (int i = PENDING.size() - 1; i >= 0; i--) {
             BatchRenderState batch = PENDING.get(i);
-            if (target == null && batch.accepts(pipeline, textureSetup, scissor)) {
+            if (batch.accepts(pipeline, textureSetup, scissor)) {
                 target = batch;
+                break;
             }
             if (batch.overlaps(x0, y0, x1, y1)) {
                 break;

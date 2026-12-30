@@ -1,6 +1,11 @@
 package com.ion.redux.client.clickgui;
 
+import com.ion.redux.client.core.config.ConfigManager;
+import com.ion.redux.client.clickgui.settings.ColorSettingComponent;
+import com.ion.redux.client.modules.settings.ColorSetting;
 import com.ion.redux.client.gui.DesignIcon;
+import com.ion.redux.client.gui.MenuIcons;
+import com.ion.redux.client.render.text.font.Fonts;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.PreeditEvent;
@@ -36,9 +41,17 @@ final class ColumnWindow {
     }
 
     private final Column[] columns = new Column[CATEGORIES.length];
-    private final CsGuiWindow tools = new CsGuiWindow();
+    private static final float THEME_DURATION = .76F;
+    private static final float THEME_W = 2 * WIDTH + 3 * SPACE_1;
+    private static final float THEME_STEP = ModuleComponent.HEADER_HEIGHT + SPACE_1;
+    private static final float BRAND_W = 52;
+    private final ColorSetting customAccent = new ColorSetting("Свой цвет", GuiTheme.targetAccentColor())
+            .setThemeModeAllowed(false);
+    private final ColorSettingComponent customAccentPicker = new ColorSettingComponent(customAccent, false);
+    private float themeTransition, brandHover;
+    private boolean themesOpen;
     private float x, y;
-    private boolean focused, advanced;
+    private boolean focused;
     private String query = "";
     private final List<ModuleComponent> searchResults = new ArrayList<>();
     private static final float SEARCH_ENTER_DURATION = .30F;
@@ -87,21 +100,19 @@ final class ColumnWindow {
     void setPosition(float left, float top) {
         x = left;
         y = top;
-        tools.setPosition(x + (width() - tools.width()) / 2, y + (height() - tools.height()) / 2);
     }
     void onOpen() {
         mouseReleased();
         clearTextFocus();
-        advanced = focused = false;
+        focused = themesOpen = false;
+        themeTransition = brandHover = 0;
         revealSettings = null;
         bindModule = null;
         captureBind = bindClosing = false;
-        tools.onOpen();
     }
     boolean hasBindMenu() { return bindModule != null; }
 
-    void setSuppressHover(boolean value) { tools.setSuppressHover(value); }
-    boolean hasTextFocus() { return advanced ? tools.isSearchFocused() : focused || editing != null; }
+    boolean hasTextFocus() { return focused || editing != null; }
 
     void clearTextFocus() {
         if (editing != null) {
@@ -146,17 +157,33 @@ final class ColumnWindow {
     }
 
     void render(GuiGraphicsExtractor g, float mx, float my, float dt, float progress, boolean closing) {
-        if (advanced) {
-            transition(g, progress, closing, -1, -96, () -> tools.render(g, mx, my, dt));
-            return;
-        }
         GuiTheme.update(dt);
+        if (!closing) {
+            themeTransition = Math.clamp(themeTransition + (themesOpen ? dt : -dt) / THEME_DURATION, 0, 1);
+        }
+        float categories = 1 - phase(themeTransition, 0, .45F);
+        float modules = 1 - phase(themeTransition, .13F, .58F);
+        float themes = phase(themeTransition, .58F, 1);
+        boolean brandHovered = inside(mx, my, toolbar(), y, BRAND_W, 22) && !hasBindMenu();
+        brandHover = Math.clamp(brandHover + (brandHovered ? dt / .26F : -dt / .22F), 0, 1);
         transition(g, progress, closing, -1, -68, () -> drawToolbar(g));
+        if (themes > 0) {
+            switchPanel(g, progress, themes, -SPACE_8,
+                    () -> drawThemeBackground(g));
+            drawThemeCards(g, progress, themes, mx, my);
+            float pickerProgress = phase(themes, .56F, 1);
+            if (pickerProgress > 0) {
+                switchPanel(g, progress, pickerProgress, -SPACE_4, () -> drawCustomAccent(g,
+                        themes == 1 ? mx : -1000, themes == 1 ? my : -1000, dt));
+            }
+        }
+        if (modules == 0) return;
         String filter = query.strip().toLowerCase(Locale.ROOT);
-        float hoverX = hasBindMenu() ? -1000 : mx;
-        float hoverY = hasBindMenu() ? -1000 : my;
+        float hoverX = hasBindMenu() || themeTransition > 0 ? -1000 : mx;
+        float hoverY = hasBindMenu() || themeTransition > 0 ? -1000 : my;
         if (!filter.isEmpty()) {
-            transition(g, progress, closing, -1, -68, () -> drawSearchResults(g, filter, hoverX, hoverY, dt));
+            drawModulePanel(g, progress, closing, -1, -68, modules,
+                    () -> drawSearchResults(g, filter, hoverX, hoverY, dt));
         } else {
             searchResults.clear();
             searchAnimations.clear();
@@ -179,7 +206,9 @@ final class ColumnWindow {
                     revealSettings = null;
                 }
                 int index = i;
-                transition(g, progress, closing, i, i % 2 == 0 ? -156 : 156,
+                float distance = i % 2 == 0 ? -156 : 156;
+                drawModulePanel(g, progress, closing, i, distance, categories, () -> drawCategory(g, index));
+                drawModulePanel(g, progress, closing, i, distance, modules,
                         () -> drawColumn(g, hoverX, hoverY, dt, index));
             }
         }
@@ -320,7 +349,7 @@ final class ColumnWindow {
             keyHover = GuiTheme.updateHover(keyHover, overBindButton(px, py, INSET, BIND_KEY_Y, BIND_INNER_W), dt);
             bindButton(g, "Hold", INSET, BIND_MODE_Y, BIND_MODE_W, holdSelection, holdHover);
             bindButton(g, "Toggle", BIND_TOGGLE_X, BIND_MODE_Y, BIND_MODE_W, 1 - holdSelection, toggleHover);
-            bindButton(g, captureBind ? "Press a key" : "Key  " + CsGuiWindow.formatKey(bindModule.keyCode()),
+            bindButton(g, captureBind ? "Press a key" : "Key  " + formatKey(bindModule.keyCode()),
                     INSET, BIND_KEY_Y, BIND_INNER_W, 0, keyHover);
         } finally {
             DisplayBatcher.motion(1, 0);
@@ -373,20 +402,179 @@ final class ColumnWindow {
         drawCenteredText(g, trimWithDots(label, 7, textWidth), textLeft + textWidth / 2, cy, 7, ink);
     }
 
+    private static String formatKey(int keyCode) {
+        if (keyCode <= 0) return "None";
+        return InputConstants.Type.KEYBOARD.getOrCreate(keyCode).getDisplayName().getString().toUpperCase(Locale.ROOT);
+    }
+
+    private static float phase(float value, float start, float end) {
+        return Math.clamp((value - start) / (end - start), 0, 1);
+    }
+
+    private static float smooth(float progress) {
+        return progress * progress * (3 - 2 * progress);
+    }
+
+    private static void drawModulePanel(GuiGraphicsExtractor g, float progress, boolean closing,
+                                        int index, float openingDistance, float visibility, Runnable draw) {
+        if (visibility >= 1) {
+            transition(g, progress, closing, index, openingDistance, draw);
+        } else if (visibility > 0) {
+            switchPanel(g, progress, visibility, SPACE_8 + SPACE_6, draw);
+        }
+    }
+
+    private static void switchPanel(GuiGraphicsExtractor g, float progress, float visibility,
+                                    float distance, Runnable draw) {
+        float position = distance < 0 ? GuiTheme.bounce(visibility) : smooth(visibility);
+        g.pose().pushMatrix();
+        try {
+            g.pose().translate(0, distance * (1 - position));
+            DisplayBatcher.motion(smooth(visibility) * smooth(progress), 0);
+            draw.run();
+        } finally {
+            DisplayBatcher.motion(1, 0);
+            g.pose().popMatrix();
+        }
+    }
+
+    private float themeLeft() { return x + (width() - THEME_W) / 2; }
+    private float themeCardX(int index) { return themeLeft() + SPACE_1 + index % 2 * (WIDTH + SPACE_1); }
+    private float themeCardY(int index) { return y + SEARCH_TOP + SPACE_1 + index / 2 * THEME_STEP; }
+
+    private float themeHeight() {
+        int rows = (GuiTheme.PRESETS.size() + 1) / 2;
+        return rows * THEME_STEP + customAccentPicker.height() + 2 * SPACE_1;
+    }
+
+    private void drawCustomAccent(GuiGraphicsExtractor g, float mx, float my, float dt) {
+        float left = themeLeft() + SPACE_1;
+        float top = themeCardY(GuiTheme.PRESETS.size() + GuiTheme.PRESETS.size() % 2);
+        float width = THEME_W - 2 * SPACE_1;
+        boolean hovered = inside(mx, my, left, top, width, customAccentPicker.height());
+        Render2DUtils.drawRoundedRect(g, left, top, width, customAccentPicker.height(),
+                ModuleComponent.RADIUS, GuiTheme.surfaceRow(hovered).multiplyAlpha(GuiTheme.windowOpacity()));
+        customAccentPicker.render(g, left, top, width, mx, my, 1, dt);
+    }
+
+    private void drawThemeBackground(GuiGraphicsExtractor g) {
+        panel(g, themeLeft(), y + SEARCH_TOP, THEME_W, themeHeight());
+    }
+
+    private void drawThemeCards(GuiGraphicsExtractor g, float progress, float themes, float mx, float my) {
+        float top = y + SEARCH_TOP - SPACE_8 * (1 - GuiTheme.bounce(themes));
+        g.enableScissor((int) Math.floor(themeLeft()), (int) Math.ceil(top),
+                (int) Math.ceil(themeLeft() + THEME_W), (int) Math.floor(top + themeHeight()));
+        try {
+            for (int i = 0; i < GuiTheme.PRESETS.size(); i++) {
+                int index = i;
+                float cardProgress = phase(themes, .10F + .065F * i, 1);
+                if (cardProgress <= 0) continue;
+                boolean hovered = themes == 1 && inside(mx, my, themeCardX(i), themeCardY(i),
+                        WIDTH, ModuleComponent.HEADER_HEIGHT);
+                switchPanel(g, progress, cardProgress, -SPACE_4, () -> drawThemeCard(g, index, hovered));
+            }
+        } finally {
+            g.disableScissor();
+        }
+    }
+
+    private void drawThemeCard(GuiGraphicsExtractor g, int index, boolean hovered) {
+        GuiTheme.ThemePreset preset = GuiTheme.PRESETS.get(index);
+        float left = themeCardX(index), top = themeCardY(index);
+        float center = top + ModuleComponent.HEADER_HEIGHT / 2;
+        Render2DUtils.drawRoundedRect(g, left, top, WIDTH, ModuleComponent.HEADER_HEIGHT,
+                ModuleComponent.RADIUS, GuiTheme.surfaceRow(hovered).multiplyAlpha(GuiTheme.windowOpacity()));
+        Render2DUtils.drawRoundedRect(g, left + SPACE_2, center - SPACE_1, SPACE_2, SPACE_2,
+                SPACE_1, preset.accent());
+        drawLeftText(g, preset.name(), left + SPACE_5, center, 7, GuiTheme.textPrimary());
+        if (preset.accent().equals(GuiTheme.targetAccentColor())) {
+            GuiIcons.drawIcon(g, Fonts.ICONS2, MenuIcons.CHECK, left + WIDTH - SPACE_3,
+                    center, SPACE_2, GuiTheme.accentOnSurface());
+        }
+    }
+
+    private static boolean inside(double mx, double my, float x, float y, float width, float height) {
+        return mx >= x && mx < x + width && my >= y && my < y + height;
+    }
+
+    private boolean clickThemes(double mx, double my, int button) {
+        if (button != InputConstants.MOUSE_BUTTON_LEFT) return false;
+        for (int i = 0; i < GuiTheme.PRESETS.size(); i++) {
+            if (inside(mx, my, themeCardX(i), themeCardY(i), WIDTH, ModuleComponent.HEADER_HEIGHT)) {
+                GuiTheme.applyPreset(GuiTheme.PRESETS.get(i));
+                customAccent.set(GuiTheme.targetAccentColor());
+                ConfigManager.markDirty();
+                GuiSounds.themeSelect();
+                return true;
+            }
+        }
+        if (customAccentPicker.mouseClicked(mx, my, button)) {
+            applyCustomAccent();
+            return true;
+        }
+        return false;
+    }
+
+    private void applyCustomAccent() {
+        Color color = customAccent.opaqueColor();
+        if (!color.equals(GuiTheme.targetAccentColor())) {
+            GuiTheme.setCustomAccent(color);
+            ConfigManager.markDirty();
+        }
+    }
+
+    private void toggleThemes() {
+        mouseReleased();
+        focused = false;
+        themesOpen = !themesOpen;
+        if (themesOpen) customAccent.set(GuiTheme.targetAccentColor());
+    }
+
     private void drawToolbar(GuiGraphicsExtractor g) {
         float b = toolbar();
-        panel(g, b, y, 52, 22);
-        icon(g, DesignIcon.WING, b + 12, y + 11);
-        drawLeftText(g, "Redux", b + 22, y + 11, 8, GuiTheme.textPrimary());
+        float brandScale = 1 + .10F * GuiTheme.bounce(brandHover);
+        g.pose().pushMatrix();
+        try {
+            g.pose().translate(b + BRAND_W, y + 11).scale(brandScale).translate(-b - BRAND_W, -y - 11);
+            panel(g, b, y, BRAND_W, 22);
+            icon(g, DesignIcon.WING, b + 12, y + 11);
+            drawLeftText(g, "Redux", b + 22, y + 11, 8, GuiTheme.textPrimary());
+        } finally {
+            g.pose().popMatrix();
+        }
+
         panel(g, b + 54.5f, y, 116, 22);
-        if (focused) {
+        if (focused && themeTransition == 0) {
             Render2DUtils.drawRoundedRect(g, b + 54.5f, y, 116, 22, RADIUS_SMALL,
                     GuiTheme.accentColor().multiplyAlpha(.15f * GuiTheme.windowOpacity()));
         }
-        icon(g, DesignIcon.SEARCH, b + 66, y + 11);
-        String label = query.isEmpty() && !focused ? "Search modules" : query + (focused ? "|" : "");
-        drawLeftText(g, trimWithDots(label, 7, 86), b + 75, y + 11, 7,
-                focused ? GuiTheme.textPrimary() : GuiTheme.textMuted());
+        float blend = phase(themeTransition, .08F, .84F);
+        float searchAlpha = 1 - smooth(blend);
+        if (searchAlpha > 0) {
+            float center = y + 11 + SPACE_2 * smooth(blend);
+            GuiIcons.drawIcon(g, Fonts.ICONS2, MenuIcons.SEARCH, b + 66, center, SPACE_2,
+                    GuiTheme.accentOnSurface().multiplyAlpha(searchAlpha));
+            String label = query.isEmpty() && !focused ? "Search modules" : query + (focused ? "|" : "");
+            Color ink = focused ? GuiTheme.textPrimary() : GuiTheme.textMuted();
+            drawLeftText(g, trimWithDots(label, 7, 86), b + 75, center, 7, ink.multiplyAlpha(searchAlpha));
+        }
+        if (blend > 0) {
+            float center = y + 11 - SPACE_2 * (1 - GuiTheme.bounce(blend));
+            float alpha = smooth(blend);
+            GuiIcons.drawIcon(g, GuiIcons.PALETTE, b + 66, center, SPACE_2,
+                    GuiTheme.accentOnSurface().multiplyAlpha(alpha));
+            drawLeftText(g, "Themes", b + 75, center, 7, GuiTheme.textPrimary().multiplyAlpha(alpha));
+        }
+    }
+
+    private void drawCategory(GuiGraphicsExtractor g, int i) {
+        float left = x + i * (WIDTH + GAP);
+        panel(g, left, y + 36, WIDTH, 30);
+        Render2DUtils.drawRoundedRect(g, left + INSET, y + 36 + INSET, WIDTH - 2 * INSET, 23, 5.5f,
+                GuiTheme.surfaceRow(false).multiplyAlpha(GuiTheme.windowOpacity()));
+        drawLeftText(g, CATEGORIES[i].title(), left + INSET + ModuleComponent.PAD_X, y + 51, 7.5f, GuiTheme.textPrimary());
+        icon(g, ICONS[i], left + WIDTH - INSET - ModuleComponent.PAD_X - 4.5f, y + 51);
     }
 
     private void drawColumn(GuiGraphicsExtractor g, float mx, float my, float dt, int i) {
@@ -394,11 +582,6 @@ final class ColumnWindow {
         float left = x + i * (WIDTH + GAP);
         float content = 2 * INSET - ROW_GAP;
         for (ModuleComponent item : col.visible) content += item.height() + ROW_GAP;
-        panel(g, left, y + 36, WIDTH, 30);
-        Render2DUtils.drawRoundedRect(g, left + INSET, y + 36 + INSET, WIDTH - 2 * INSET, 23, 5.5f,
-                GuiTheme.surfaceRow(false).multiplyAlpha(GuiTheme.windowOpacity()));
-        drawLeftText(g, CATEGORIES[i].title(), left + INSET + ModuleComponent.PAD_X, y + 51, 7.5f, GuiTheme.textPrimary());
-        icon(g, ICONS[i], left + WIDTH - INSET - ModuleComponent.PAD_X - 4.5f, y + 51);
         float h = Math.min(content, height() - TOP);
         col.limit = content - h;
         col.targetScroll = Math.clamp(col.targetScroll, 0, col.limit);
@@ -443,7 +626,6 @@ final class ColumnWindow {
 
     boolean mouseClicked(double mx, double my, int button) {
         clearTextFocus();
-        if (advanced) return tools.mouseClicked(mx, my, button);
         if (bindModule != null) {
             if (bindClosing) return true;
             double px = bindLocal(mx - bindX, BIND_W), py = bindLocal(my - bindTop(), BIND_H);
@@ -462,9 +644,12 @@ final class ColumnWindow {
         focused = false;
         double u = mx - toolbar();
         if (my >= y && my <= y + 22 && button == InputConstants.MOUSE_BUTTON_LEFT && u >= 0 && u <= TOOLBAR_W) {
-            focused = u >= 54.5 && u < TOOLBAR_W;
+            if (u < BRAND_W) toggleThemes();
+            else if (!themesOpen && themeTransition == 0 && u >= 54.5) focused = true;
             return true;
         }
+        if (themesOpen && themeTransition == 1) return clickThemes(mx, my, button);
+        if (themesOpen || themeTransition > 0) return true;
         if (isSearching()) return clickSearchResult(mx, my, button);
         Column col = column(mx, my);
         if (col != null) for (ModuleComponent item : col.visible) {
@@ -488,7 +673,7 @@ final class ColumnWindow {
 
     boolean mouseScrolled(double mx, double my, double amount) {
         if (hasBindMenu()) return true;
-        if (advanced) return tools.mouseScrolled(mx, my, amount);
+        if (themesOpen || themeTransition > 0) return true;
         if (isSearching()) {
             if (my < y + SEARCH_TOP || my >= y + height() || mx < x || mx >= x + width()) return false;
             targetSearchScroll = Math.clamp(targetSearchScroll - (float) amount * SEARCH_STEP, 0, searchScrollLimit());
@@ -501,11 +686,15 @@ final class ColumnWindow {
     }
     void mouseDragged(double mx, double my) {
         if (hasBindMenu()) return;
-        if (advanced) tools.mouseDragged(mx, my);
-        else if (active != null) active.mouseDragged(mx, my);
+        if (themesOpen && themeTransition == 1) {
+            customAccentPicker.mouseDragged(mx, my);
+            applyCustomAccent();
+        } else if (active != null) {
+            active.mouseDragged(mx, my);
+        }
     }
     void mouseReleased() {
-        if (advanced) tools.mouseReleased();
+        customAccentPicker.mouseReleased();
         if (active != null) active.mouseReleased();
         active = null;
     }
@@ -514,7 +703,7 @@ final class ColumnWindow {
         if (!event.isAllowedChatCharacter()) return false;
         String ch = event.codepointAsString();
         if (hasBindMenu()) return true;
-        if (advanced) return tools.handleCharTyped(ch);
+        if (themesOpen || themeTransition > 0) return true;
         if (focused && query.length() < 48) {
             query += ch;
             searchScroll = targetSearchScroll = 0;
@@ -532,10 +721,8 @@ final class ColumnWindow {
             return true;
         }
         int key = event.key();
-        if (advanced) {
-            if (tools.handleKeyPressed(key)) return true;
-            if (key != InputConstants.KEY_ESCAPE) return false;
-            advanced = false;
+        if (themesOpen && key == InputConstants.KEY_ESCAPE) {
+            toggleThemes();
             return true;
         }
         if (bindModule != null) {

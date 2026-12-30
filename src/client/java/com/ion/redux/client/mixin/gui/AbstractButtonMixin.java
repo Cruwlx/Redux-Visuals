@@ -1,7 +1,9 @@
 package com.ion.redux.client.mixin.gui;
 
+import com.ion.redux.client.gui.MenuBackgroundRenderer;
+
+import com.ion.redux.client.clickgui.GuiTheme;
 import com.ion.redux.client.gui.MenuTheme;
-import com.ion.redux.client.modules.display.AppleGlass;
 import com.ion.redux.client.render.Render2DUtils;
 import com.ion.redux.client.render.color.Color;
 import com.ion.redux.client.render.text.Text;
@@ -34,6 +36,7 @@ public abstract class AbstractButtonMixin extends AbstractWidget {
 
     @Inject(method = "extractDefaultSprite(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V", at = @At("HEAD"), cancellable = true)
     private void redux$drawGlassButtonSprite(GuiGraphicsExtractor graphics, CallbackInfo ci) {
+        if (MenuBackgroundRenderer.usesVanillaMenu()) return;
         ci.cancel();
         this.redux$graphics = graphics;
 
@@ -41,8 +44,7 @@ public abstract class AbstractButtonMixin extends AbstractWidget {
         float dt = Math.clamp((now - redux$lastNanos) / 1.0E9F, 0.001F, 0.05F);
         redux$lastNanos = now;
 
-        float target = (this.active && this.isHoveredOrFocused()) ? 1.0F : 0.0F;
-        redux$hover = AppleGlass.lerp(redux$hover, target, 14.0F, dt);
+        redux$hover = GuiTheme.updateHover(redux$hover, this.active && this.isHoveredOrFocused(), dt);
 
         float x = this.getX();
         float y = this.getY();
@@ -64,6 +66,7 @@ public abstract class AbstractButtonMixin extends AbstractWidget {
 
     @Inject(method = "extractDefaultLabel(Lnet/minecraft/client/gui/ActiveTextCollector;)V", at = @At("HEAD"), cancellable = true)
     private void redux$drawCustomButtonLabel(ActiveTextCollector collector, CallbackInfo ci) {
+        if (MenuBackgroundRenderer.usesVanillaMenu()) return;
         GuiGraphicsExtractor g = this.redux$graphics;
         this.redux$graphics = null;
         if (g == null || this.getWidth() < 26) {

@@ -120,8 +120,8 @@ public final class SkyShaderRenderer {
                 depthView,
                 OptionalDouble.empty()
         )) {
-            RenderSystem.bindDefaultUniforms(pass);
             pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline));
+            RenderSystem.bindDefaultUniforms(pass);
             pass.setUniform("DynamicTransforms", dynamicTransforms);
             pass.setVertexBuffer(0, vertexBuffer.slice());
             pass.setIndexBuffer(indexBuffer, quadIndices.type());

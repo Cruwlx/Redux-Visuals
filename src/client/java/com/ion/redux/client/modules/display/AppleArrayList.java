@@ -1,12 +1,14 @@
 package com.ion.redux.client.modules.display;
 
-import com.ion.redux.client.clickgui.GuiTheme;
 import com.ion.redux.client.core.event.EventTarget;
 import com.ion.redux.client.core.event.impl.EventDisplay;
+import com.ion.redux.client.gui.MenuIcons;
+import com.ion.redux.client.gui.MenuTheme;
 import com.ion.redux.client.modules.Category;
 import com.ion.redux.client.modules.Module;
 import com.ion.redux.client.modules.ModuleRegister;
 import com.ion.redux.client.modules.settings.BooleanSetting;
+import com.ion.redux.client.modules.settings.ModeSetting;
 import com.ion.redux.client.modules.settings.SliderSetting;
 import com.ion.redux.client.render.DisplayUtil;
 import com.ion.redux.client.render.Render2DUtils;
@@ -21,94 +23,85 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 public class AppleArrayList extends Module implements HudPreviewable {
-
+    private static final String TITLE = "ArrayList";
+    private static final String STYLE_LIST = "Список";
+    private static final String STYLE_SINGLE_LINE = "Одна строка";
+    private static final float ROW_HEIGHT = AppleWatermark.ROW1_H;
+    private static final float ROW_GAP = 2.0F;
+    private static final float TEXT_SIZE = AppleGlass.TEXT_BODY;
+    private static final float TEXT_PADDING = AppleWatermark.SINGLE_LINE_PADDING;
+    private static final float EDGE_MARGIN = MenuTheme.SPACE_2;
 
     private static volatile AppleArrayList instance;
 
+    private final ModeSetting style = addSetting(new ModeSetting("Стиль", STYLE_LIST, List.of(STYLE_LIST, STYLE_SINGLE_LINE)));
     private final SliderSetting scaleSetting = addSetting(new SliderSetting("Размер", 1.0F, 0.7F, 1.5F, 0.05F));
-    private final SliderSetting rounding = addSetting(new SliderSetting("Скругление", 6.0F, 0.0F, 7.0F, 0.5F));
     private final BooleanSetting showIcons = addSetting(new BooleanSetting("Иконки", true));
-    private final BooleanSetting showLine = addSetting(new BooleanSetting("Линия сбоку", true));
+    private final BooleanSetting showLine = addSetting(new BooleanSetting("Линия сбоку", true)
+            .visible(() -> style.is(STYLE_LIST)));
     private final BooleanSetting hideDisplay = addSetting(new BooleanSetting("Скрывать Display", false));
 
     private final Map<Module, Float> animProgress = new HashMap<>();
-    private float bottomEdgeY = 8.0F;
+    private float bottomEdgeY = EDGE_MARGIN;
 
-    private record Entry(String name, Category category, float progress, float width) {}
+    private record Entry(String name, Category category, float progress, float textWidth) {
+        Entry(String name, Category category, float progress) {
+            this(name, category, progress, AppleGlass.textWidth(name, TEXT_SIZE));
+        }
+    }
+
+    private record Layout(boolean singleLine, boolean icons, boolean sideLine, float width, float height) {}
 
     public AppleArrayList() {
-        super("ArrayList", "Список активных модулей", Category.INTERFACE);
+        super(TITLE, "Список активных модулей", Category.INTERFACE);
         instance = this;
         setEnabled(true);
     }
 
     public static float getBottomEdgeY() {
         AppleArrayList mod = instance;
-        if (mod == null || !mod.isEnabled()) {
-            return 8.0F;
-        }
-        return mod.bottomEdgeY;
+        return mod == null || !mod.isEnabled() ? EDGE_MARGIN : mod.bottomEdgeY;
     }
 
     @EventTarget
     public void onDisplay(EventDisplay event) {
         Minecraft mc = Minecraft.getInstance();
-        if (AppleGlass.isHudHidden(mc)) {
-            return;
-        }
+        if (AppleGlass.isHudHidden(mc)) return;
+
         float dt = AppleGlass.beginFrame();
-        GuiGraphicsExtractor graphics = event.graphics();
-
-        boolean icons = showIcons.get();
-        boolean line = showLine.get();
-        float scale = scaleSetting.floatValue();
-        float rowRadius = rounding.floatValue();
-
-        List<Module> active = new ArrayList<>();
+        List<Entry> entries = new ArrayList<>();
         for (Module mod : ModuleRegister.getModules()) {
             boolean show = mod.isEnabled() && !(hideDisplay.get() && mod.category() == Category.INTERFACE);
             float prev = animProgress.getOrDefault(mod, show ? 1.0F : 0.0F);
             float next = AppleGlass.lerp(prev, show ? 1.0F : 0.0F, show ? 13.0F : 15.0F, dt);
-            if (next < 0.01F && !show) {
-                next = 0.0F;
-            }
+            if (next < 0.01F && !show) next = 0.0F;
             animProgress.put(mod, next);
-            if (next > 0.01F) {
-                active.add(mod);
-            }
+            if (next > 0.01F) entries.add(new Entry(mod.name(), mod.category(), AppleGlass.easeOutCubic(next)));
         }
 
-        active.sort(Comparator.comparingDouble((Module m) -> AppleGlass.textWidth(m.name(), AppleGlass.TEXT_BODY)).reversed());
-        if (active.isEmpty()) {
-            bottomEdgeY = 8.0F;
+        if (entries.isEmpty()) {
+            bottomEdgeY = EDGE_MARGIN;
             return;
         }
 
-        List<Entry> entries = new ArrayList<>(active.size());
-        for (Module mod : active) {
-            float eased = AppleGlass.easeOutCubic(animProgress.getOrDefault(mod, 0.0F));
-            String name = mod.name();
-            entries.add(new Entry(name, mod.category(), eased, Math.round(rowWidth(name, icons, line))));
-        }
+        entries.sort(Comparator.comparingDouble(Entry::textWidth).reversed());
+        Layout layout = layout(entries);
+        float screenWidth = DisplayUtil.width();
+        float scale = scaleSetting.floatValue();
+        float scaledW = layout.width() * scale;
+        float scaledH = layout.height() * scale;
 
-        float rowH = 18.0F;
-        float rowGap = 2.0F;
-        float maxRowW = computeMaxWidth(entries);
-        float totalH = computeTotalHeight(entries, rowH, rowGap);
-        float scaledW = maxRowW * scale;
-        float scaledH = totalH * scale;
-
-        float defaultX = DisplayUtil.width() - scaledW - 8.0F;
-        float[] pos = HudDragManager.begin(graphics, "arraylist", "ArrayList", defaultX, 8.0F, scaledW, scaledH, rowRadius * scale);
+        GuiGraphicsExtractor graphics = event.graphics();
+        float defaultX = screenWidth - scaledW - EDGE_MARGIN;
+        float[] pos = HudDragManager.begin(graphics, "arraylist", TITLE, defaultX, EDGE_MARGIN,
+                scaledW, scaledH, AppleGlass.RADIUS_SMALL * scale);
         try {
-            boolean leftAlign = (pos[0] + scaledW * 0.5F) < (DisplayUtil.width() * 0.5F);
-            float anchorX = leftAlign ? 0.0F : maxRowW;
+            boolean left = pos[0] + scaledW * 0.5F < screenWidth * 0.5F;
             graphics.pose().pushMatrix();
             graphics.pose().translate(pos[0], pos[1]);
             graphics.pose().scale(scale, scale);
             try {
-                renderEntries(graphics, entries, anchorX, 0.0F, rowH, rowGap, rowRadius,
-                        icons, line, leftAlign, 1.0F);
+                render(graphics, entries, layout, left, 1.0F);
             } finally {
                 graphics.pose().popMatrix();
             }
@@ -118,71 +111,115 @@ public class AppleArrayList extends Module implements HudPreviewable {
         }
     }
 
-    private void renderEntries(GuiGraphicsExtractor graphics, List<Entry> entries,
-                               float anchorX, float startY,
-                               float rowH, float rowGap, float rowRadius,
-                               boolean icons, boolean line, boolean leftAlign, float globalAlpha) {
-        if (entries.isEmpty()) {
+    private Layout layout(List<Entry> entries) {
+        boolean singleLine = style.is(STYLE_SINGLE_LINE);
+        boolean icons = showIcons.get();
+        boolean line = !singleLine && showLine.get();
+        float width = 0;
+        float height = ROW_HEIGHT;
+        for (int i = 0; i < entries.size(); i++) {
+            Entry entry = entries.get(i);
+            float rowWidth = singleLine
+                    ? singleLineWidth(entry, icons)
+                    : entry.textWidth() + bodyPadding(line) + iconCardWidth(icons);
+            width = Math.max(width, rowWidth);
+            if (i < entries.size() - 1) height += (ROW_HEIGHT + ROW_GAP) * entry.progress();
+        }
+        return new Layout(singleLine, icons, line, width, height);
+    }
+
+    private static void render(GuiGraphicsExtractor graphics, List<Entry> entries, Layout layout,
+                               boolean left, float alpha) {
+        if (layout.singleLine()) {
+            renderSingleLine(graphics, entries, layout, left, alpha);
             return;
         }
-        Color sync = AppleGlass.iconColor();
-        float y = startY;
-        for (Entry e : entries) {
-            float a = e.progress() * globalAlpha;
-            float chipW = e.width();
-            float px = leftAlign
-                    ? (anchorX - (1.0F - e.progress()) * 8.0F)
-                    : (anchorX - chipW + (1.0F - e.progress()) * 8.0F);
-            float cy = y + rowH * 0.5F;
 
-            float bodyX = px;
-            if (icons) {
-                AppleGlass.drawCard(graphics, px, y, rowH, rowH, rowRadius, a, false);
-                String glyph = switch (e.category()) {
-                    case COMBAT -> AppleGlass.ICON_SPARKLES;
-                    case PLAYER, WORLD, MISC -> AppleGlass.ICON_CUBE;
-                    case INTERFACE -> AppleGlass.ICON_LAYERS;
-                };
-                AppleGlass.drawIcon(graphics, Fonts.ICONS2, glyph,
-                        px + (rowH - AppleGlass.ICON_BOX) / 2, cy, sync.multiplyAlpha(a));
-                bodyX += rowH + rowGap;
+        Color accent = AppleGlass.iconColor();
+        float y = 0;
+        for (Entry entry : entries) {
+            float opacity = entry.progress() * alpha;
+            float bodyWidth = entry.textWidth() + bodyPadding(layout.sideLine());
+            float iconWidth = iconCardWidth(layout.icons());
+            float slide = (1 - entry.progress()) * MenuTheme.SPACE_2;
+            float rowX = left ? -slide : layout.width() - bodyWidth - iconWidth + slide;
+            float bodyX = left ? rowX + iconWidth : rowX;
+            float cy = y + ROW_HEIGHT * 0.5F;
+
+            AppleGlass.drawCard(graphics, bodyX, y, bodyWidth, ROW_HEIGHT, AppleGlass.RADIUS_SMALL, opacity, false);
+            float padding = TEXT_PADDING + (layout.sideLine() ? MenuTheme.SPACE_1 : 0);
+            Color ink = Color.WHITE.multiplyAlpha(opacity);
+            if (left) {
+                AppleGlass.drawText(graphics, entry.name(), bodyX + padding, cy, TEXT_SIZE, ink);
+            } else {
+                AppleGlass.drawTextRight(graphics, entry.name(), bodyX + bodyWidth - padding, cy, TEXT_SIZE, ink);
             }
-            AppleGlass.drawCard(graphics, bodyX, y, chipW - (bodyX - px), rowH, rowRadius, a, false);
-            float textX = bodyX + (leftAlign && line ? 10 : 6);
-            AppleGlass.drawText(graphics, e.name(), textX, cy, AppleGlass.TEXT_BODY,
-                    AppleGlass.textPrimary().multiplyAlpha(a));
-            if (line) {
-                float barX = leftAlign ? bodyX + 4 : px + chipW - 5.5F;
+
+            if (layout.icons()) {
+                float iconX = left ? rowX : bodyX + bodyWidth + ROW_GAP;
+                AppleGlass.drawCard(graphics, iconX, y, ROW_HEIGHT, ROW_HEIGHT, AppleGlass.RADIUS_SMALL, opacity, false);
+                drawIcon(graphics, entry, iconX + (ROW_HEIGHT - AppleGlass.ICON_BOX) * 0.5F, cy, accent.multiplyAlpha(opacity));
+            }
+            if (layout.sideLine()) {
+                float barX = left ? bodyX + TEXT_PADDING : bodyX + bodyWidth - TEXT_PADDING - 1.5F;
                 Render2DUtils.drawRoundedRect(graphics, barX, cy - 3.0F, 1.5F, 6.0F, 0.75F,
-                        sync.multiplyAlpha(a * 0.88F));
+                        accent.multiplyAlpha(opacity * 0.88F));
             }
-
-            y += (rowH + rowGap) * e.progress();
+            y += (ROW_HEIGHT + ROW_GAP) * entry.progress();
         }
     }
 
+    private static void renderSingleLine(GuiGraphicsExtractor graphics, List<Entry> entries, Layout layout,
+                                         boolean left, float alpha) {
+        float y = 0;
+        float iconWidth = inlineIconWidth(layout.icons());
+        Color accent = AppleGlass.iconColor();
+        for (Entry entry : entries) {
+            float opacity = alpha * entry.progress();
+            float width = singleLineWidth(entry, layout.icons());
+            float slide = (1 - entry.progress()) * MenuTheme.SPACE_2;
+            float x = left ? -slide : layout.width() - width + slide;
+            float cy = y + ROW_HEIGHT * 0.5F;
+            float contentX = x + TEXT_PADDING;
+            AppleGlass.drawCard(graphics, x, y, width, ROW_HEIGHT, AppleGlass.RADIUS_SMALL, opacity, false);
 
-    private static float computeMaxWidth(List<Entry> entries) {
-        float maxW = 0.0F;
-        for (Entry e : entries) {
-            if (e.width() > maxW) {
-                maxW = e.width();
+            float textX = left ? contentX + iconWidth : contentX;
+            AppleGlass.drawText(graphics, entry.name(), textX, cy, TEXT_SIZE,
+                    Color.WHITE.multiplyAlpha(opacity));
+            if (layout.icons()) {
+                float separatorX = left ? contentX + AppleGlass.ICON_BOX : textX + entry.textWidth();
+                float iconX = left ? contentX : separatorX + MenuTheme.SPACE_2;
+                Render2DUtils.drawCircle(graphics, separatorX + MenuTheme.SPACE_1, cy, 1.0F,
+                        AppleGlass.textMuted().multiplyAlpha(opacity));
+                drawIcon(graphics, entry, iconX, cy, accent.multiplyAlpha(opacity));
             }
+            y += (ROW_HEIGHT + ROW_GAP) * entry.progress();
         }
-        return maxW;
     }
 
-    private static float computeTotalHeight(List<Entry> entries, float rowH, float rowGap) {
-        float totalH = 0.0F;
-        for (Entry e : entries) {
-            totalH += (rowH + rowGap) * e.progress();
-        }
-        return Math.max(rowH, totalH - rowGap);
+    private static float singleLineWidth(Entry entry, boolean icons) {
+        return entry.textWidth() + 2 * TEXT_PADDING + inlineIconWidth(icons);
     }
 
-    private static float rowWidth(String name, boolean icons, boolean line) {
-        return 6.0F + (icons ? 20.0F : 0.0F)
-                + AppleGlass.textWidth(name, AppleGlass.TEXT_BODY) + (line ? 10.0F : 6.0F);
+    private static void drawIcon(GuiGraphicsExtractor graphics, Entry entry, float x, float y, Color color) {
+        String glyph = switch (entry.category()) {
+            case COMBAT -> MenuIcons.SPARKLES;
+            case PLAYER, WORLD, MISC -> MenuIcons.CUBE;
+            case INTERFACE -> MenuIcons.LAYERS_LINE;
+        };
+        AppleGlass.drawIcon(graphics, Fonts.ICONS2, glyph, x, y, color);
+    }
+
+    private static float bodyPadding(boolean line) {
+        return 2 * TEXT_PADDING + (line ? MenuTheme.SPACE_1 : 0);
+    }
+
+    private static float iconCardWidth(boolean icons) {
+        return icons ? ROW_HEIGHT + ROW_GAP : 0;
+    }
+
+    private static float inlineIconWidth(boolean icons) {
+        return icons ? AppleGlass.ICON_BOX + MenuTheme.SPACE_2 : 0;
     }
 
     @Override
@@ -192,26 +229,17 @@ public class AppleArrayList extends Module implements HudPreviewable {
 
     @Override
     public void renderPreview(GuiGraphicsExtractor graphics, float x, float y, float width, float height, float alpha, float dt) {
-        boolean icons = showIcons.get();
-        boolean line = showLine.get();
-        float rowRadius = rounding.floatValue();
-
         List<Entry> sample = new ArrayList<>(4);
-        sample.add(new Entry("AttackParticles", Category.COMBAT, 1.0F, Math.round(rowWidth("AttackParticles", icons, line))));
-        sample.add(new Entry("Trails", Category.PLAYER, 1.0F, Math.round(rowWidth("Trails", icons, line))));
-        sample.add(new Entry("Sprint", Category.PLAYER, 1.0F, Math.round(rowWidth("Sprint", icons, line))));
-        if (!hideDisplay.get()) {
-            sample.add(new Entry("HUD", Category.INTERFACE, 1.0F, Math.round(rowWidth("HUD", icons, line))));
-        }
-        sample.sort(Comparator.comparingDouble(Entry::width).reversed());
+        sample.add(new Entry("AttackParticles", Category.COMBAT, 1.0F));
+        sample.add(new Entry("Trails", Category.PLAYER, 1.0F));
+        sample.add(new Entry("Sprint", Category.PLAYER, 1.0F));
+        if (!hideDisplay.get()) sample.add(new Entry("HUD", Category.INTERFACE, 1.0F));
+        sample.sort(Comparator.comparingDouble(Entry::textWidth).reversed());
 
-        float rowH = 18.0F;
-        float rowGap = 2.0F;
-        float maxRowW = computeMaxWidth(sample);
-        float totalH = computeTotalHeight(sample, rowH, rowGap);
-
-        HudPreviewable.withCenteredScale(graphics, x, y, width, height, maxRowW, totalH, 6.0F, 0.92F, () ->
-                renderEntries(graphics, sample, maxRowW, 0.0F, rowH, rowGap,
-                        rowRadius, icons, line, false, alpha));
+        Layout layout = layout(sample);
+        float[] bounds = HudDragManager.getBounds("arraylist");
+        boolean left = bounds != null && bounds[0] + bounds[2] * 0.5F < DisplayUtil.width() * 0.5F;
+        HudPreviewable.withCenteredScale(graphics, x, y, width, height, layout.width(), layout.height(), 6.0F, 0.92F, () ->
+                render(graphics, sample, layout, left, alpha));
     }
 }

@@ -73,17 +73,19 @@ public final class TextLayout {
 
     private static TextLayout compute(Key key) {
         MsdfFont font = key.font();
-        int[] codePoints = key.text().codePoints().toArray();
+        String text = key.text();
+        int length = text.codePointCount(0, text.length());
         float spacing = key.letterSpacing();
         float ascender = font.metrics().ascender();
-        float[] data = new float[codePoints.length * STRIDE];
-        int[] indices = new int[codePoints.length];
+        float[] data = new float[length * STRIDE];
+        int[] indices = new int[length];
         int count = 0;
         int visible = 0;
         float pen = 0.0F;
         int prev = -1;
-        for (int i = 0; i < codePoints.length; i++) {
-            int codePoint = codePoints[i];
+        for (int i = 0, offset = 0; offset < text.length(); i++) {
+            int codePoint = text.codePointAt(offset);
+            offset += Character.charCount(codePoint);
             if (codePoint < 32 && codePoint != '\t') {
                 continue;
             }
@@ -106,12 +108,16 @@ public final class TextLayout {
                 data[o + 7] = glyph.v1();
                 indices[count++] = i;
             }
-            pen += font.advance(codePoint) + spacing;
+            pen += (glyph != null ? glyph.advance() : font.advance('\t')) + spacing;
             prev = codePoint;
             visible++;
         }
         float width = visible > 0 ? pen - spacing : 0.0F;
-        return new TextLayout(font, Arrays.copyOf(data, count * STRIDE), Arrays.copyOf(indices, count), count, width, font.metrics().lineHeight(), ascender);
+        if (count < length) {
+            data = Arrays.copyOf(data, count * STRIDE);
+            indices = Arrays.copyOf(indices, count);
+        }
+        return new TextLayout(font, data, indices, count, width, font.metrics().lineHeight(), ascender);
     }
 
     private record Key(MsdfFont font, String text, float letterSpacing) {

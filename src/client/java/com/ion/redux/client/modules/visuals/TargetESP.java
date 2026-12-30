@@ -12,8 +12,6 @@ import com.ion.redux.client.render.MarkerTextures;
 import com.ion.redux.client.render.Render3DUtils;
 import com.ion.redux.client.render.color.Color;
 import com.ion.redux.client.render.color.ColorMath;
-import java.util.ArrayDeque;
-import java.util.Deque;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
@@ -29,7 +27,6 @@ import net.minecraft.world.phys.Vec3;
 import org.jspecify.annotations.Nullable;
 
 public class TargetESP extends Module {
-    private static final String MODE_GHOSTS = "Призраки";
     private static final String MODE_MARKER = "Маркер";
     private static final String MODE_SCANNER = "Сканнер";
     private static final String TARGET_PLAYERS = "Игроки";
@@ -38,19 +35,7 @@ public class TargetESP extends Module {
     private static final float FADE_IN_SPEED = 10.0F;
     private static final float FADE_OUT_SPEED = 6.5F;
 
-    private static final String ORBIZ_TEXTURE_KEY = "particle_orbiznew";
-    private static final String ORBIZ_TEXTURE_PATH = "/assets/redux/textures/World_render/Particles/orbiznew.png";
-
     private static final double MAX_AIM_DISTANCE = 24.0;
-    private static final double TRAIL_TIME_STEP = 0.025;
-    private static final double HISTORY_RETENTION = 1.0;
-    private static final double MAX_TELEPORT_JUMP_SQR = 16.0;
-
-    private static final int MIN_POLY_SAMPLES = 24;
-    private static final int MAX_POLY_SAMPLES = 72;
-    private static final int MIN_ORBS_PER_GHOST = 6;
-    private static final int MAX_ORBS_PER_GHOST = 320;
-    private static final double ORB_SPACING_RATIO = 0.22;
 
     private static final int SCANNER_SEGMENTS = 96;
     private static final int SCANNER_HALO_SIDES = 14;
@@ -84,10 +69,13 @@ public class TargetESP extends Module {
 
     private static volatile @Nullable TargetESP instance;
 
+    private final ModeSetting glowStyle = addSetting(new ModeSetting(
+            "Свечение", "Классика", List.of("Классика", Render3DUtils.BLOOM)
+    ));
     private final ModeSetting mode = addSetting(new ModeSetting(
             "Режим",
-            MODE_GHOSTS,
-            List.of(MODE_GHOSTS, MODE_MARKER, MODE_SCANNER)
+            MODE_MARKER,
+            List.of(MODE_MARKER, MODE_SCANNER)
     ));
     private final ModeSetting markerTexture = addSetting(new ModeSetting(
             "Текстура",
@@ -100,23 +88,11 @@ public class TargetESP extends Module {
             List.of(TARGET_PLAYERS, TARGET_ALL)
     ));
     private final ColorSetting color = addSetting(new ColorSetting("Цвет", Color.rgb(127, 147, 255)));
-    private final SliderSetting size = addSetting(
-            new SliderSetting("Размер", 0.24F, 0.10F, 0.45F, 0.01F)
-                    .visible(() -> mode.is(MODE_GHOSTS))
-    );
     private final SliderSetting markerSize = addSetting(
             new SliderSetting("Размер маркера", 1.25F, 0.50F, 2.60F, 0.05F)
                     .visible(() -> mode.is(MODE_MARKER))
     );
-    private final SliderSetting trailLength = addSetting(
-            new SliderSetting("Длина", 14.0F, 6.0F, 28.0F, 1.0F)
-                    .visible(() -> mode.is(MODE_GHOSTS))
-    );
     private final SliderSetting speed = addSetting(new SliderSetting("Скорость", 1.0F, 0.3F, 2.5F, 0.1F, "x"));
-    private final SliderSetting ghostCount = addSetting(
-            new SliderSetting("Призраки", 3.0F, 1.0F, 5.0F, 1.0F)
-                    .visible(() -> mode.is(MODE_GHOSTS))
-    );
     private final SliderSetting neonOpacity = addSetting(
             new SliderSetting("Прозрачность", 0.70F, 0.00F, 1.00F, 0.05F)
                     .visible(() -> mode.is(MODE_SCANNER))
@@ -130,24 +106,6 @@ public class TargetESP extends Module {
                     .visible(() -> mode.is(MODE_SCANNER))
     );
 
-    private final Deque<PosSample> posHistory = new ArrayDeque<>();
-    private final double[] polyX = new double[MAX_POLY_SAMPLES + 1];
-    private final double[] polyY = new double[MAX_POLY_SAMPLES + 1];
-    private final double[] polyZ = new double[MAX_POLY_SAMPLES + 1];
-    private final double[] polyProg = new double[MAX_POLY_SAMPLES + 1];
-    private final double[] polyOrbit = new double[MAX_POLY_SAMPLES + 1];
-    private final double[] polyCumLen = new double[MAX_POLY_SAMPLES + 1];
-
-    private final double[] orbX = new double[MAX_ORBS_PER_GHOST];
-    private final double[] orbY = new double[MAX_ORBS_PER_GHOST];
-    private final double[] orbZ = new double[MAX_ORBS_PER_GHOST];
-    private final double[] orbArcS = new double[MAX_ORBS_PER_GHOST];
-    private final float[] orbSizeArr = new float[MAX_ORBS_PER_GHOST];
-    private final float[] orbAlphaArr = new float[MAX_ORBS_PER_GHOST];
-    private final float[] orbRollArr = new float[MAX_ORBS_PER_GHOST];
-    private final int[] orbRgbArr = new int[MAX_ORBS_PER_GHOST];
-    private final double[] anchorScratch = new double[3];
-
     private final int[] scannerHaloCol = new int[SCANNER_SEGMENTS + 1];
     private final int[] scannerCoreCol = new int[SCANNER_SEGMENTS + 1];
     private final int[] scannerSkirtRgb = new int[SCANNER_SEGMENTS + 1];
@@ -155,7 +113,6 @@ public class TargetESP extends Module {
     private @Nullable LivingEntity activeTarget;
     private float fadeAlpha;
     private double elapsedTime;
-    private double orbitTime;
     private double markerTime;
     private double scannerTime;
     private long lastFrameNanos;
@@ -194,14 +151,12 @@ public class TargetESP extends Module {
         activeTarget = null;
         markerTime = 0.0;
         scannerTime = 0.0;
-        posHistory.clear();
     }
 
     @Override
     protected void onDisable() {
         activeTarget = null;
         fadeAlpha = 0.0F;
-        posHistory.clear();
     }
 
     @EventTarget
@@ -210,13 +165,12 @@ public class TargetESP extends Module {
         if (mc.player == null || mc.level == null) {
             activeTarget = null;
             fadeAlpha = 0.0F;
-            posHistory.clear();
             lastFrameNanos = System.nanoTime();
             return;
         }
 
         long now = System.nanoTime();
-        float dt = lastFrameNanos == 0L ? 0.016F : Math.clamp((now - lastFrameNanos) / 1.0E9F, 0.001F, 0.05F);
+        float dt = lastFrameNanos == 0L ? 0.016F : Math.clamp((now - lastFrameNanos) / 1.0E9F, 0.0F, 0.10F);
         lastFrameNanos = now;
 
         float partialTicks = event.partialTicks();
@@ -225,7 +179,6 @@ public class TargetESP extends Module {
             if (aimed != activeTarget) {
                 activeTarget = aimed;
                 scannerTime = 0.0;
-                posHistory.clear();
             }
             fadeAlpha = Math.min(1.0F, fadeAlpha + dt * FADE_IN_SPEED);
         } else if (activeTarget != null) {
@@ -233,13 +186,11 @@ public class TargetESP extends Module {
                     || !isLineOfSightClear(mc, activeTarget, partialTicks)) {
                 activeTarget = null;
                 fadeAlpha = 0.0F;
-                posHistory.clear();
             } else {
                 fadeAlpha = Math.max(0.0F, fadeAlpha - dt * FADE_OUT_SPEED);
                 if (fadeAlpha <= 0.005F) {
                     activeTarget = null;
                     fadeAlpha = 0.0F;
-                    posHistory.clear();
                 }
             }
         }
@@ -250,7 +201,6 @@ public class TargetESP extends Module {
 
         float speedMult = speed.floatValue();
         elapsedTime += dt;
-        orbitTime += dt * speedMult;
         Vec3 targetPos = activeTarget.getPosition(partialTicks);
 
         if (mode.is(MODE_MARKER)) {
@@ -259,29 +209,8 @@ public class TargetESP extends Module {
             return;
         }
 
-        if (mode.is(MODE_SCANNER)) {
-            scannerTime += dt * speedMult;
-            renderScanner(event.cameraPos(), targetPos, activeTarget.getBbWidth(), activeTarget.getBbHeight());
-            return;
-        }
-
-        if (!mode.is(MODE_GHOSTS)) {
-            return;
-        }
-
-        Identifier orbizTex = Render3DUtils.resolveAssetTexture(ORBIZ_TEXTURE_KEY, ORBIZ_TEXTURE_PATH);
-        if (orbizTex == null) {
-            return;
-        }
-
-        recordTargetPos(elapsedTime, targetPos);
-
-        renderGhosts(
-                orbizTex,
-                activeTarget.getBbWidth(),
-                activeTarget.getBbHeight(),
-                speedMult
-        );
+        scannerTime += dt * speedMult;
+        renderScanner(event.cameraPos(), targetPos, activeTarget.getBbWidth(), activeTarget.getBbHeight());
     }
 
     private void renderMarker(Vec3 camPos, Vec3 targetPos, float targetWidth, float targetHeight) {
@@ -332,7 +261,7 @@ public class TargetESP extends Module {
                 ? ColorMath.multiplyAlpha(0xFF000000 | (GuiTheme.resolveSecondaryArgb(color, 1.0F) & 0xFFFFFF), masterAlpha)
                 : argb1;
 
-        Identifier glowTex = Render3DUtils.resolveGlowTexture();
+        Identifier glowTex = Render3DUtils.resolveGlowTexture(glowStyle.get());
         if (glowTex != null) {
             float glowAlpha = masterAlpha * 0.30F;
             int g1 = ColorMath.multiplyAlpha(0xFF000000 | (rawArgb & 0xFFFFFF), glowAlpha);
@@ -514,248 +443,6 @@ public class TargetESP extends Module {
         return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
     }
 
-    private void renderGhosts(Identifier orbizTex, float targetWidth, float targetHeight, float speedMult) {
-        int count = Math.max(1, Math.round(ghostCount.floatValue()));
-        float baseSize = size.floatValue();
-        int rawArgb = color.get().argb();
-        float masterAlpha = fadeAlpha * ((rawArgb >>> 24) / 255.0F);
-        if (masterAlpha <= 0.005F) {
-            return;
-        }
-
-        int headRgb = GuiTheme.isTwoColorMode()
-                ? (0xFF000000 | (GuiTheme.resolveSecondaryArgb(color, 1.0F) & 0xFFFFFF))
-                : ColorMath.brighter(rawArgb, 0.28F);
-        int midRgb = GuiTheme.isTwoColorMode()
-                ? ColorMath.lerp(rawArgb, headRgb, 0.50F)
-                : ColorMath.brighter(rawArgb, 0.14F);
-        int secondaryRgb = GuiTheme.isTwoColorMode() ? headRgb : rawArgb;
-        double baseRadius = Math.max(0.55, targetWidth * 0.94);
-        double trailDuration = Math.max(0.10, (Math.max(4.0F, trailLength.floatValue()) - 1.0F) * TRAIL_TIME_STEP);
-        int polySamples = Math.clamp((int) Math.ceil(trailDuration * (28.0 + 32.0 * speedMult)), MIN_POLY_SAMPLES, MAX_POLY_SAMPLES);
-
-        for (int g = 0; g < count; g++) {
-            double phase = (Math.PI * 2.0 * g) / count;
-            double dir = (g % 2 == 0) ? 1.0 : -1.0;
-
-            double totalLen = sampleGhostPolyline(g, phase, dir, baseRadius, targetHeight, speedMult, trailDuration, polySamples);
-            int orbCount = buildAdaptiveGhostOrbs(
-                    polySamples, totalLen, dir, phase, baseSize, masterAlpha, rawArgb, headRgb, midRgb
-            );
-            if (orbCount == 0) {
-                continue;
-            }
-
-            normalizeOrbOverlapAlpha(orbCount);
-
-            for (int k = orbCount - 1; k >= 0; k--) {
-                int argb1 = ColorMath.multiplyAlpha(rawArgb, orbAlphaArr[k]);
-                int argb2 = GuiTheme.isTwoColorMode()
-                        ? ColorMath.multiplyAlpha(secondaryRgb, orbAlphaArr[k])
-                        : ColorMath.multiplyAlpha(orbRgbArr[k], orbAlphaArr[k]);
-                Render3DUtils.drawTexturedBillboard(
-                        orbizTex,
-                        orbX[k],
-                        orbY[k],
-                        orbZ[k],
-                        orbSizeArr[k],
-                        orbRollArr[k],
-                        argb1,
-                        argb2,
-                        0.0F,
-                        true
-                );
-            }
-        }
-    }
-
-    private double sampleGhostPolyline(
-            int ghostIndex,
-            double phase,
-            double dir,
-            double baseRadius,
-            float targetHeight,
-            float speedMult,
-            double trailDuration,
-            int polySamples
-    ) {
-        double cumLen = 0.0;
-        for (int k = 0; k <= polySamples; k++) {
-            double progress = k / (double) polySamples;
-            double tau = progress * trailDuration;
-            double sampleRealTime = elapsedTime - tau;
-            double evalOrbit = orbitTime - tau * speedMult;
-            sampleTargetPos(sampleRealTime, anchorScratch);
-
-            double angle = dir * (evalOrbit * 2.85) + phase + Math.sin(evalOrbit * 1.1 + ghostIndex * 2.094) * 0.40;
-            double radius = baseRadius * (0.86 + 0.18 * Math.sin(evalOrbit * 2.0 + ghostIndex * 1.7));
-            double lx = Math.cos(angle) * radius;
-            double lz = Math.sin(angle) * radius;
-
-            double verticalNorm = 0.52 + 0.42 * Math.cos(evalOrbit * 1.65 + phase);
-            double tiltOffset = lx * (0.14 * Math.sin(evalOrbit * 0.8 + phase))
-                    + lz * (0.14 * Math.cos(evalOrbit * 0.7 + phase));
-            double ly = Math.clamp(targetHeight * verticalNorm + tiltOffset, targetHeight * 0.08, targetHeight * 0.98);
-
-            double wx = anchorScratch[0] + lx;
-            double wy = anchorScratch[1] + ly;
-            double wz = anchorScratch[2] + lz;
-
-            if (k > 0) {
-                double dx = wx - polyX[k - 1];
-                double dy = wy - polyY[k - 1];
-                double dz = wz - polyZ[k - 1];
-                cumLen += Math.sqrt(dx * dx + dy * dy + dz * dz);
-            }
-
-            polyX[k] = wx;
-            polyY[k] = wy;
-            polyZ[k] = wz;
-            polyProg[k] = progress;
-            polyOrbit[k] = evalOrbit;
-            polyCumLen[k] = cumLen;
-        }
-        return cumLen;
-    }
-
-    private int buildAdaptiveGhostOrbs(
-            int polySamples,
-            double totalLen,
-            double dir,
-            double phase,
-            float baseSize,
-            float masterAlpha,
-            int rawArgb,
-            int headRgb,
-            int midRgb
-    ) {
-        int orbCount = 0;
-        int seg = 0;
-        double s = 0.0;
-        double minStep = totalLen / (MAX_ORBS_PER_GHOST - 1);
-        double maxStep = Math.max(1.0E-6, totalLen / (MIN_ORBS_PER_GHOST - 1));
-
-        while (orbCount < MAX_ORBS_PER_GHOST) {
-            while (seg < polySamples - 1 && polyCumLen[seg + 1] < s) {
-                seg++;
-            }
-            double segLen = polyCumLen[seg + 1] - polyCumLen[seg];
-            double frac = segLen > 1.0E-8 ? Math.clamp((s - polyCumLen[seg]) / segLen, 0.0, 1.0) : 0.0;
-            double progress = polyProg[seg] + (polyProg[seg + 1] - polyProg[seg]) * frac;
-            float decay = 1.0F - (float) progress;
-            if (decay <= 0.0F) {
-                break;
-            }
-
-            float orbSize = baseSize * (float) Math.pow(decay, 1.45);
-            if (orbSize < baseSize * 0.07F) {
-                break;
-            }
-            float orbAlpha = masterAlpha * (float) Math.pow(decay, 1.55);
-            if (orbAlpha <= 0.005F) {
-                break;
-            }
-
-            double evalOrbit = polyOrbit[seg] + (polyOrbit[seg + 1] - polyOrbit[seg]) * frac;
-            orbX[orbCount] = polyX[seg] + (polyX[seg + 1] - polyX[seg]) * frac;
-            orbY[orbCount] = polyY[seg] + (polyY[seg + 1] - polyY[seg]) * frac;
-            orbZ[orbCount] = polyZ[seg] + (polyZ[seg + 1] - polyZ[seg]) * frac;
-            orbArcS[orbCount] = s;
-            orbSizeArr[orbCount] = orbSize;
-            orbAlphaArr[orbCount] = orbAlpha;
-            orbRollArr[orbCount] = (float) (evalOrbit * 1.6 * dir + phase);
-            orbRgbArr[orbCount] = progress < 0.12
-                    ? ColorMath.lerp(headRgb, midRgb, (float) (progress / 0.12))
-                    : ColorMath.lerp(midRgb, rawArgb, Math.min(1.0F, (float) ((progress - 0.12) / 0.88) * 1.35F));
-            orbCount++;
-
-            if (totalLen <= 1.0E-6) {
-                break;
-            }
-            double ds = Math.clamp(orbSize * ORB_SPACING_RATIO, minStep, maxStep);
-            s += ds;
-            if (s > totalLen + 1.0E-7) {
-                break;
-            }
-        }
-        return orbCount;
-    }
-
-    private void normalizeOrbOverlapAlpha(int orbCount) {
-        int left = 0;
-        int right = 0;
-        for (int k = 0; k < orbCount; k++) {
-            double halfSpan = orbSizeArr[k] * 0.5;
-            double centerS = orbArcS[k];
-            while (left < orbCount && centerS - orbArcS[left] > halfSpan) {
-                left++;
-            }
-            while (right > k && orbArcS[right] - centerS > halfSpan) {
-                right--;
-            }
-            while (right + 1 < orbCount && orbArcS[right + 1] - centerS <= halfSpan) {
-                right++;
-            }
-            int overlap = right - left + 1;
-            if (overlap > 5) {
-                orbAlphaArr[k] *= Math.max(0.25F, 5.0F / overlap);
-            }
-        }
-    }
-
-    private void recordTargetPos(double time, Vec3 pos) {
-        PosSample last = posHistory.peekLast();
-        if (last != null) {
-            double dx = pos.x - last.x;
-            double dy = pos.y - last.y;
-            double dz = pos.z - last.z;
-            if (dx * dx + dy * dy + dz * dz > MAX_TELEPORT_JUMP_SQR) {
-                posHistory.clear();
-            }
-        }
-        posHistory.addLast(new PosSample(time, pos.x, pos.y, pos.z));
-        double cutoff = time - HISTORY_RETENTION;
-        while (posHistory.size() > 2 && posHistory.peekFirst().time < cutoff) {
-            posHistory.removeFirst();
-        }
-    }
-
-    private void sampleTargetPos(double targetTime, double[] out) {
-        PosSample prev = null;
-        for (PosSample sample : posHistory) {
-            if (sample.time >= targetTime) {
-                if (prev == null) {
-                    out[0] = sample.x;
-                    out[1] = sample.y;
-                    out[2] = sample.z;
-                    return;
-                }
-                double span = sample.time - prev.time;
-                if (span <= 1.0E-6) {
-                    out[0] = sample.x;
-                    out[1] = sample.y;
-                    out[2] = sample.z;
-                    return;
-                }
-                double t = Math.clamp((targetTime - prev.time) / span, 0.0, 1.0);
-                out[0] = prev.x + (sample.x - prev.x) * t;
-                out[1] = prev.y + (sample.y - prev.y) * t;
-                out[2] = prev.z + (sample.z - prev.z) * t;
-                return;
-            }
-            prev = sample;
-        }
-        if (prev != null) {
-            out[0] = prev.x;
-            out[1] = prev.y;
-            out[2] = prev.z;
-        } else {
-            out[0] = 0.0;
-            out[1] = 0.0;
-            out[2] = 0.0;
-        }
-    }
-
     private @Nullable LivingEntity findAimedTarget(Minecraft mc, float partialTicks) {
         var player = mc.player;
         var level = mc.level;
@@ -841,6 +528,4 @@ public class TargetESP extends Module {
         return true;
     }
 
-    private record PosSample(double time, double x, double y, double z) {
-    }
 }

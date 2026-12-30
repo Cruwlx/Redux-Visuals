@@ -27,6 +27,7 @@ public final class HudDragManager {
         float width;
         float height;
         float defaultX;
+        float alignedX = Float.NaN;
         float defaultY;
         float radius;
         boolean hasCustomPos;
@@ -109,7 +110,8 @@ public final class HudDragManager {
 
             float centerX = rawX + dragging.width * 0.5F;
             float centerY = rawY + dragging.height * 0.5F;
-            snapCenterX = Math.abs(centerX - screenW * 0.5F) <= SNAP_THRESHOLD;
+            boolean horizontalFree = Float.isNaN(dragging.alignedX);
+            snapCenterX = horizontalFree && Math.abs(centerX - screenW * 0.5F) <= SNAP_THRESHOLD;
             snapCenterY = Math.abs(centerY - screenH * 0.5F) <= SNAP_THRESHOLD;
             if (snapCenterX) {
                 rawX = (screenW - dragging.width) * 0.5F;
@@ -118,7 +120,9 @@ public final class HudDragManager {
                 rawY = (screenH - dragging.height) * 0.5F;
             }
 
-            dragging.x = clampX(rawX, dragging.width, screenW);
+            if (horizontalFree) {
+                dragging.x = clampX(rawX, dragging.width, screenW);
+            }
             dragging.y = clampY(rawY, dragging.height, screenH);
             dragging.hasCustomPos = true;
         }
@@ -127,7 +131,7 @@ public final class HudDragManager {
             boolean isDrag = e == dragging;
             boolean isHover = inChat && dragging == null && hitTest(e, mx, my);
 
-            float targetX = e.hasCustomPos ? clampX(e.x, e.width, DisplayUtil.width()) : e.defaultX;
+            float targetX = targetX(e);
             float targetY = e.hasCustomPos ? clampY(e.y, e.height, DisplayUtil.height()) : e.defaultY;
 
             if (!e.posInitialized) {
@@ -146,7 +150,7 @@ public final class HudDragManager {
             }
 
             e.liftProgress = AppleGlass.lerp(e.liftProgress, isDrag ? 1.0F : 0.0F, 14.0F, dt);
-            e.hoverProgress = AppleGlass.lerp(e.hoverProgress, (isHover || isDrag) ? 1.0F : 0.0F, 14.0F, dt);
+            e.hoverProgress = GuiTheme.updateHover(e.hoverProgress, isHover || isDrag, dt);
 
 
             float targetTilt = isDrag ? Math.clamp(e.velX * 0.00014F, -0.045F, 0.045F) : 0.0F;
@@ -204,8 +208,14 @@ public final class HudDragManager {
 
     public static float[] begin(GuiGraphicsExtractor graphics, String id, String label,
                                 float defaultX, float defaultY, float width, float height, float radius) {
+        return begin(graphics, id, label, defaultX, defaultY, width, height, radius, Float.NaN);
+    }
+
+    public static float[] begin(GuiGraphicsExtractor graphics, String id, String label,
+                                float defaultX, float defaultY, float width, float height, float radius, float alignedX) {
         Entry e = ENTRIES.computeIfAbsent(id, k -> new Entry(k, label));
         e.defaultX = defaultX;
+        e.alignedX = alignedX;
         e.defaultY = defaultY;
         e.width = width;
         e.height = height;
@@ -213,7 +223,7 @@ public final class HudDragManager {
         e.lastFrameSeen = AppleGlass.frame();
 
         if (!e.posInitialized) {
-            float tx = e.hasCustomPos ? clampX(e.x, width, DisplayUtil.width()) : defaultX;
+            float tx = targetX(e);
             float ty = e.hasCustomPos ? clampY(e.y, height, DisplayUtil.height()) : defaultY;
             e.smoothX = tx;
             e.smoothY = ty;
@@ -225,6 +235,9 @@ public final class HudDragManager {
             drawSnapGuides(graphics);
         }
 
+        if (!Float.isNaN(alignedX)) {
+            e.smoothX = alignedX;
+        }
         float drawX = e.smoothX;
         float drawY = e.smoothY;
 
@@ -310,6 +323,11 @@ public final class HudDragManager {
     private static boolean hitTest(Entry e, float mx, float my) {
         return mx >= e.smoothX - 2.0F && mx <= e.smoothX + e.width + 2.0F
                 && my >= e.smoothY - 2.0F && my <= e.smoothY + e.height + 2.0F;
+    }
+
+    private static float targetX(Entry entry) {
+        if (!Float.isNaN(entry.alignedX)) return entry.alignedX;
+        return entry.hasCustomPos ? clampX(entry.x, entry.width, DisplayUtil.width()) : entry.defaultX;
     }
 
     private static float clampX(float x, float w, float screenW) {

@@ -32,13 +32,8 @@ public abstract class GuiRendererMixin {
 
     @Inject(method = "draw", at = @At("HEAD"))
     private void redux$processBlur(CallbackInfo ci) {
-        if (MenuBackgroundRenderer.isInGamePause()) {
-            BlurManager.process();
-            MenuBackgroundRenderer.renderBeforeBlur();
-        } else {
-            MenuBackgroundRenderer.renderBeforeBlur();
-            BlurManager.process();
-        }
+        MenuBackgroundRenderer.renderBeforeBlur();
+        BlurManager.process();
     }
 
     @Inject(method = "draw", at = @At("TAIL"))

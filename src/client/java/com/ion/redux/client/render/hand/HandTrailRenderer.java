@@ -97,7 +97,7 @@ public final class HandTrailRenderer {
             TextureTarget handMask,
             @Nullable TextureTarget sdfField,
             CameraRenderState camera,
-            boolean neonSync,
+            boolean smokeSync,
             float timeSec
     ) {
         HandTrail mod = HandTrail.getInstance();
@@ -153,12 +153,12 @@ public final class HandTrailRenderer {
         float decayRate = 4.6F / (0.45F + len * 1.15F);
         float decay = (float) Math.exp(-decayRate * dt);
         float fireVal = mod.fireStrength();
-        float neonFlag = (neonSync && sdfField != null) ? 1.0F : 0.0F;
+        float smokeFlag = (smokeSync && sdfField != null) ? 1.0F : 0.0F;
         var sdfView = sdfField != null ? sdfField.getColorTextureView() : handMask.getColorTextureView();
 
         SCRATCH_MAT.identity();
         SCRATCH_MAT.setColumn(0, SCRATCH_COL.set(smoothShiftX, smoothShiftY, dt, decay));
-        SCRATCH_MAT.setColumn(1, SCRATCH_COL.set(fireVal, timeSec, 0.65F, neonFlag));
+        SCRATCH_MAT.setColumn(1, SCRATCH_COL.set(fireVal, timeSec, 0.65F, smokeFlag));
         GpuBufferSlice updateUniforms = RenderSystem.getDynamicUniforms()
                 .writeTransform(IDENTITY_MAT, ONE_COLOR, ZERO_OFFSET, SCRATCH_MAT);
         GpuSampler linearSampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
@@ -192,7 +192,7 @@ public final class HandTrailRenderer {
                 (secondary & 0xFF) / 255.0F,
                 mod.styleModeFloat()
         ));
-        SCRATCH_MAT.setColumn(1, SCRATCH_COL.set(mod.bloomStrength(), timeSec, neonFlag, 0.0F));
+        SCRATCH_MAT.setColumn(1, SCRATCH_COL.set(mod.bloomStrength(), timeSec, smokeFlag, 0.0F));
         GpuBufferSlice compUniforms = RenderSystem.getDynamicUniforms()
                 .writeTransform(IDENTITY_MAT, SCRATCH_COLOR, ZERO_OFFSET, SCRATCH_MAT);
 

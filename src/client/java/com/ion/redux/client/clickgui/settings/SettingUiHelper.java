@@ -119,6 +119,7 @@ public final class SettingUiHelper {
         private float cachedBodyHeight;
         private final List<ChipLayout> chips = new ArrayList<>();
         private final Map<String, Float> animStates = new HashMap<>();
+        private final Map<String, Float> hoverStates = new HashMap<>();
         private final Map<String, ScrollState> scrollStates = new HashMap<>();
         private boolean initialized;
 
@@ -177,9 +178,11 @@ public final class SettingUiHelper {
                 boolean hovered = mouseX >= cx && mouseX <= cx + chip.chipW()
                         && mouseY >= cy && mouseY <= cy + CHIP_HEIGHT;
 
-                Color offBg = GuiTheme.surfaceControl(hovered);
-                Color chipBg = offBg.lerp(accent, smooth).multiplyAlpha(alpha);
-                Color offText = GuiTheme.textSecondary().lerp(GuiTheme.textPrimary(), hovered ? 0.5F : 0.0F);
+                float hover = GuiTheme.updateHover(hoverStates.getOrDefault(chip.label(), 0.0F), hovered, dt);
+                hoverStates.put(chip.label(), hover);
+                Color offBg = GuiTheme.surfaceControl(false).lerp(GuiTheme.surfaceControl(true), hover);
+                Color chipBg = offBg.lerp(accent.brighter(0.10F * hover), smooth).multiplyAlpha(alpha);
+                Color offText = GuiTheme.textSecondary().lerp(GuiTheme.textPrimary(), hover * 0.5F);
                 Color chipText = offText.lerp(onText, smooth).multiplyAlpha(alpha);
 
                 Render2DUtils.drawRoundedRect(graphics, cx, cy, chip.chipW(), CHIP_HEIGHT, CHIP_RADIUS, chipBg);

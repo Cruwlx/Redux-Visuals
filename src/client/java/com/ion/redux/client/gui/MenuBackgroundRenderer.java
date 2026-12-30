@@ -53,11 +53,13 @@ public final class MenuBackgroundRenderer {
     public static void init() {
     }
 
-    public static boolean isInGamePause() {
+    public static boolean usesVanillaMenu() {
         Minecraft mc = Minecraft.getInstance();
-        return mc != null && mc.level != null && mc.gui != null
-                && mc.gui.overlay() == null
-                && mc.gui.screen() instanceof ReduxPauseScreen;
+        if (mc == null || mc.gui == null) return false;
+        Screen screen = mc.gui.screen();
+        return screen instanceof net.minecraft.client.gui.screens.PauseScreen
+                || screen instanceof net.minecraft.client.gui.screens.options.OptionsScreen
+                || screen instanceof net.minecraft.client.gui.screens.options.OptionsSubScreen;
     }
 
     public static boolean shouldRender(Minecraft mc) {
@@ -68,12 +70,7 @@ public final class MenuBackgroundRenderer {
         if (screen == null || mc.gui.overlay() != null) {
             return false;
         }
-        if (mc.level != null) {
-            return screen instanceof ReduxPauseScreen
-                    || screen instanceof ReduxSettingsScreen
-                    || screen instanceof ReduxWorldOptionsScreen;
-        }
-        return true;
+        return mc.level == null && !usesVanillaMenu();
     }
 
     public static void renderBeforeBlur() {
@@ -102,10 +99,7 @@ public final class MenuBackgroundRenderer {
 
         Screen screen = mc.gui.screen();
         float targetDim = (screen instanceof MainMenuScreen
-                || screen instanceof ReduxPauseScreen
                 || screen instanceof ReduxSingleplayerScreen
-                || screen instanceof ReduxSettingsScreen
-                || screen instanceof ReduxWorldOptionsScreen
                 || screen instanceof ReduxResourcePacksScreen
                 || screen instanceof AccountSwitcherScreen
                 || screen instanceof ReduxMultiplayerScreen) ? 0.0F : 0.85F;
@@ -132,14 +126,6 @@ public final class MenuBackgroundRenderer {
         GpuBufferSlice dynamicTransforms = RenderSystem.getDynamicUniforms()
                 .writeTransform(IDENTITY_MV, COLOR_MODULATOR, MODEL_OFFSET, EXTRA_DATA);
 
-        int scissorW = main.width;
-        if (mc.level != null && screen instanceof ReduxPauseScreen pause) {
-            scissorW = Math.clamp(Math.round(main.width * pause.panelWidthFraction()), 0, main.width);
-            if (scissorW <= 0) {
-                return;
-            }
-        }
-
         try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                 () -> "Redux Menu Background",
                 main.getColorTextureView(),
@@ -147,13 +133,7 @@ public final class MenuBackgroundRenderer {
         )) {
             pass.setPipeline(RenderSystem.getCompiledPipeline(PIPELINE));
             pass.setUniform("DynamicTransforms", dynamicTransforms);
-            if (scissorW < main.width) {
-                pass.enableScissor(0, 0, scissorW, main.height);
-                pass.draw(3, 1, 0, 0);
-                pass.disableScissor();
-            } else {
-                pass.draw(3, 1, 0, 0);
-            }
+            pass.draw(3, 1, 0, 0);
         }
     }
 }

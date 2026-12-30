@@ -1,5 +1,7 @@
 package com.ion.redux.client.mixin.gui;
 
+import com.ion.redux.client.gui.MenuBackgroundRenderer;
+
 import com.ion.redux.client.clickgui.GuiIcons;
 import com.ion.redux.client.gui.MenuIcons;
 import com.ion.redux.client.gui.MenuTheme;
@@ -38,6 +40,7 @@ public abstract class CheckboxMixin extends AbstractButton {
 
     @Inject(method = "extractContents(Lnet/minecraft/client/gui/GuiGraphicsExtractor;IIF)V", at = @At("HEAD"), cancellable = true)
     private void redux$drawGlassCheckbox(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+        if (MenuBackgroundRenderer.usesVanillaMenu()) return;
         ci.cancel();
         Font font = Minecraft.getInstance().font;
         float size = Checkbox.getBoxSize(font);

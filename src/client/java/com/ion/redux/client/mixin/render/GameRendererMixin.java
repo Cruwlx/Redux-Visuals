@@ -2,10 +2,16 @@ package com.ion.redux.client.mixin.render;
 
 import com.ion.redux.client.modules.other.NoRender;
 import com.ion.redux.client.modules.visuals.AspectRatio;
+import com.ion.redux.client.render.Render3DUtils;
 import com.ion.redux.client.render.batch.DisplayBatcher;
+import com.ion.redux.client.render.blur.ChinaHatBlurRenderer;
 import com.ion.redux.client.render.blur.SharedPostTargets;
+import com.ion.redux.client.render.box.BoxNeonRenderer;
 import com.ion.redux.client.render.hand.HandChamsRenderer;
+import com.ion.redux.client.render.hand.HandTrailRenderer;
+import com.ion.redux.client.render.hit.HitBlurRenderer;
 import com.ion.redux.client.render.slash.SwordSlashNeonRenderer;
+import com.ion.redux.client.render.worldshader.WorldShaderRenderer;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
@@ -18,6 +24,8 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.Projection;
+import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
+import net.minecraft.client.renderer.state.OptionsRenderState;
 import net.minecraft.client.renderer.state.GameRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.state.level.PlayerRenderState;
@@ -25,6 +33,7 @@ import org.joml.Vector4fc;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
@@ -43,6 +52,32 @@ public abstract class GameRendererMixin {
     @Shadow
     @Final
     private RenderTarget mainRenderTarget;
+
+    @Shadow
+    @Final
+    private FeatureRenderDispatcher featureRenderDispatcher;
+
+    @Unique
+    private boolean redux$wasFirstPerson = true;
+
+    @Inject(method = "render3dHud", at = @At("HEAD"))
+    private void redux$renderWorldEffects(CameraRenderState camera, PlayerRenderState player,
+                                         OptionsRenderState options, boolean separateDepth, CallbackInfo ci) {
+        if (WorldShaderRenderer.render(mainRenderTarget, camera)) {
+            SharedPostTargets.invalidateWorldBlur();
+        }
+        if (WorldShaderRenderer.isDeferring3D()) {
+            // Render all Redux 3D visuals strictly after the world shader so their colors stay untouched.
+            ChinaHatBlurRenderer.render(mainRenderTarget, camera);
+            BoxNeonRenderer.render(mainRenderTarget, camera);
+            HitBlurRenderer.render(mainRenderTarget, camera);
+            Render3DUtils.flushDeferred(mainRenderTarget, camera, featureRenderDispatcher);
+        }
+        if (camera.isFirstPerson != redux$wasFirstPerson) {
+            HandTrailRenderer.reset();
+            redux$wasFirstPerson = camera.isFirstPerson;
+        }
+    }
 
     @Inject(method = "extract(Lnet/minecraft/client/DeltaTracker;Z)V", at = @At("HEAD"))
     private void redux$beginExtract(DeltaTracker deltaTracker, boolean advanceGameTime, CallbackInfo ci) {
@@ -66,7 +101,6 @@ public abstract class GameRendererMixin {
     )
     private void redux$beginHandChams(CameraRenderState camera, PlayerRenderState player, GpuTextureView depthView, CallbackInfo ci) {
         SharedPostTargets.invalidateWorldBlur();
-        HandChamsRenderer.beginPass(mainRenderTarget);
         SwordSlashNeonRenderer.beginHandPass(camera.viewRotationMatrix);
     }
 
@@ -87,7 +121,7 @@ public abstract class GameRendererMixin {
     ) {
         SwordSlashNeonRenderer.finishHandPass(mainRenderTarget);
 
-        GpuTextureView maskView = HandChamsRenderer.acquireRedirectTarget();
+        GpuTextureView maskView = HandChamsRenderer.captureHandPass(mainRenderTarget);
         if (maskView != null) {
             return encoder.createRenderPass(label, maskView, Optional.of(HandChamsRenderer.ZERO_CLEAR), depthView, clearDepth);
         }
@@ -96,7 +130,7 @@ public abstract class GameRendererMixin {
 
     @Inject(
             method = "renderItemInHand(Lnet/minecraft/client/renderer/state/level/CameraRenderState;Lnet/minecraft/client/renderer/state/level/PlayerRenderState;Lcom/mojang/renderpearl/api/textures/GpuTextureView;)V",
-            at = @At("TAIL")
+            at = @At("RETURN")
     )
     private void redux$finishHandChams(CameraRenderState camera, PlayerRenderState player, GpuTextureView depthView, CallbackInfo ci) {
         HandChamsRenderer.finishPass(mainRenderTarget, camera);
@@ -115,6 +149,7 @@ public abstract class GameRendererMixin {
 
     @Inject(method = "close", at = @At("HEAD"))
     private void redux$closeHandChams(CallbackInfo ci) {
+        WorldShaderRenderer.close();
         HandChamsRenderer.close();
         SwordSlashNeonRenderer.close();
         SharedPostTargets.close();

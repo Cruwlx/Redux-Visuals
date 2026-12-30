@@ -58,7 +58,7 @@ public class HitColor extends Module {
             3.0F,
             0.1F,
             "x"
-    ));
+    ).visible(() -> !shaderMode.is(SHADER_OFF)));
 
     public HitColor() {
         super("HitColor", "Цвет и шейдер при ударе с плавной анимацией", Category.COMBAT);

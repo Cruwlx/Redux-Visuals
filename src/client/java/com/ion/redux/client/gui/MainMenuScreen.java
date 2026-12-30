@@ -14,6 +14,8 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.options.OptionsScreen;
+import net.minecraft.client.gui.screens.options.LanguageSelectScreen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
@@ -227,9 +229,9 @@ public final class MainMenuScreen extends Screen {
             case BTN_SINGLE -> mc.gui.setScreen(new ReduxSingleplayerScreen(this));
             case BTN_MULTI -> mc.gui.setScreen(new ReduxMultiplayerScreen(this));
             case BTN_ACCOUNTS -> mc.gui.setScreen(new AccountSwitcherScreen(this));
-            case BTN_OPTIONS -> mc.gui.setScreen(new ReduxSettingsScreen(this));
+            case BTN_OPTIONS -> mc.gui.setScreen(new OptionsScreen(this, mc.options));
             case BTN_PACKS -> mc.gui.setScreen(new ReduxResourcePacksScreen(this));
-            case BTN_LANG -> mc.gui.setScreen(new ReduxSettingsScreen(this, ReduxSettingsScreen.Category.LANGUAGE));
+            case BTN_LANG -> mc.gui.setScreen(new LanguageSelectScreen(this, mc.options, mc.getLanguageManager()));
             case BTN_QUIT -> mc.stop();
             default -> {
             }

@@ -19,6 +19,7 @@ public final class BooleanSettingComponent extends SettingComponent<BooleanSetti
     private final SettingUiHelper.ScrollState labelScroll = new SettingUiHelper.ScrollState();
     private float toggleProgress;
     private float hoverProgress;
+    private float trackHover;
 
     public BooleanSettingComponent(BooleanSetting setting) {
         super(setting);
@@ -42,7 +43,8 @@ public final class BooleanSettingComponent extends SettingComponent<BooleanSetti
         toggleProgress += ((enabled ? 1.0F : 0.0F) - toggleProgress) * speed;
 
         boolean hovered = isHovered(mouseX, mouseY);
-        hoverProgress += ((hovered || enabled ? 1.0F : 0.0F) - hoverProgress) * speed;
+        hoverProgress = GuiTheme.updateHover(hoverProgress, hovered || enabled, dt);
+        trackHover = GuiTheme.updateHover(trackHover, hovered, dt);
 
         if (alpha <= 0.02F) {
             return;
@@ -63,7 +65,7 @@ public final class BooleanSettingComponent extends SettingComponent<BooleanSetti
         float switchX = x + width - padX - SWITCH_WIDTH;
         float switchY = y + (HEIGHT - SWITCH_HEIGHT) * 0.5F;
         boolean light = GuiTheme.isLight();
-        Color offTrack = GuiTheme.panel(255).lerp(GuiTheme.textSecondary(), hovered ? 0.32F : 0.22F);
+        Color offTrack = GuiTheme.panel(255).lerp(GuiTheme.textSecondary(), 0.22F + 0.10F * trackHover);
         Color onTrack = GuiTheme.accentColor().withAlpha(255);
         Render2DUtils.drawRoundedRect(graphics, switchX, switchY, SWITCH_WIDTH, SWITCH_HEIGHT,
                 SWITCH_HEIGHT * 0.5F, offTrack.lerp(onTrack, toggleProgress).multiplyAlpha(effectiveAlpha));

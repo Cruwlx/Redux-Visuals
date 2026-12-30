@@ -28,7 +28,14 @@ vec4 calculateFinalColor(vec4 color) {
 }
 
 void main() {
-    vec4 color = texture(Sampler0, texCoord0) * vertexColor * ColorModulator;
+    // Rotated four-tap footprint keeps thin lines stable on oblique ground decals.
+    vec2 dx = dFdx(texCoord0);
+    vec2 dy = dFdy(texCoord0);
+    vec2 a = 0.375 * dx + 0.125 * dy;
+    vec2 b = 0.375 * dy - 0.125 * dx;
+    vec4 sprite = 0.25 * (texture(Sampler0, texCoord0 + a) + texture(Sampler0, texCoord0 - a)
+                        + texture(Sampler0, texCoord0 + b) + texture(Sampler0, texCoord0 - b));
+    vec4 color = sprite * vertexColor * ColorModulator;
 
     if (color.a <= 0.001) {
         discard;

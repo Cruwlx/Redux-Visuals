@@ -2,6 +2,7 @@
 #extension GL_ARB_separate_shader_objects : require
 
 #include <minecraft:dynamictransforms.glsl>
+#include <redux:hand_smoke.glsl>
 
 uniform sampler2D Sampler0;
 uniform sampler2D Sampler1;
@@ -25,16 +26,6 @@ vec3 hsv2rgb(vec3 c) {
     vec4 k = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
     vec3 p = abs(fract(c.xxx + k.xyz) * 6.0 - k.www);
     return c.z * mix(k.xxx, clamp(p - k.xxx, 0.0, 1.0), c.y);
-}
-
-float evalNeonWave1(vec2 uv, float timeSec) {
-    return 0.065 * sin(uv.y * 24.0 - timeSec * 3.4 + uv.x * 11.0)
-         + 0.030 * cos(uv.y * 41.0 + timeSec * 2.3);
-}
-
-float evalNeonWave2(vec2 uv, float timeSec) {
-    return 0.095 * cos(uv.y * 20.0 + timeSec * 2.8 - uv.x * 12.0)
-         + 0.040 * sin(uv.y * 34.0 - timeSec * 3.7);
 }
 
 float sampleSilAA(vec2 uv, vec2 texel) {
@@ -162,10 +153,8 @@ void main() {
     vec2 grad = sampleSdfGrad(uv, texel, 3.0) * 0.45 + sampleSdfGrad(uv, texel, 7.0) * 0.55;
 
     float aaSil = sampleSilAA(uv, texel);
-    float iso1 = clamp(0.49 + evalNeonWave1(uv, timeSec), 0.14, 0.86);
-    float bodyCov = outlineMode > 1.5
-        ? smoothstep(iso1 - 0.028, iso1 + 0.032, bloomRaw)
-        : aaSil;
+    vec3 profile = outlineMode > 1.5 ? smokeProfile(uv, texel, bloomRaw, timeSec) : vec3(0.0);
+    float bodyCov = outlineMode > 1.5 ? smokeCoverage(bloomRaw, profile.x) : aaSil;
 
     float bloomSmooth = bloomStrength > 0.01 ? pow(bloomRaw, 1.18) * smoothstep(0.002, 0.10, bloomRaw) : 0.0;
     float outerBloom = bloomSmooth * (1.0 - bodyCov * 0.65);
@@ -321,22 +310,9 @@ void main() {
     float outlineAmt = 0.0;
     float outlineWhiteMix = 0.24;
     if (outlineMode > 1.5) {
-        float pxW = max(1.0, outlinePx * 1.15);
-        float iso2 = clamp(0.39 + evalNeonWave2(uv, timeSec), 0.12, 0.84);
-
-        float dPx1 = abs(bloomRaw - iso1) / sdfGradLen;
-        float dPx2 = abs(bloomRaw - iso2) / sdfGradLen;
-
-        float core1 = exp(-(dPx1 * dPx1) / max(0.8, pxW * pxW * 0.72));
-        float halo1 = exp(-(dPx1 * dPx1) / max(4.0, pxW * pxW * 5.2)) * 0.52;
-        float core2 = exp(-(dPx2 * dPx2) / max(0.7, pxW * pxW * 0.58));
-        float halo2 = exp(-(dPx2 * dPx2) / max(3.5, pxW * pxW * 4.4)) * 0.44;
-
-        float bandMask = smoothstep(0.06, 0.22, bloomRaw) * (1.0 - smoothstep(0.78, 0.96, bloomRaw));
-        float totalCore = min(1.3, core1 + core2);
-        float totalHalo = min(1.0, halo1 + halo2);
-        outlineAmt = (totalCore * 0.95 + totalHalo * 0.65) * bandMask;
-        outlineWhiteMix = clamp(0.16 + totalCore * 0.68, 0.16, 0.86);
+        vec2 smoke = handSmoke(profile, bloomRaw, sdfGradLen, outlinePx);
+        outlineAmt = smoke.x;
+        outlineWhiteMix = smoke.y;
     } else if (outlineMode > 0.5 && aaSil > 0.01) {
         float ring1 = 0.0;
         float ring2 = 0.0;

@@ -1,5 +1,6 @@
 package com.ion.redux.client.clickgui;
 
+import com.ion.redux.client.modules.display.AppleGlass;
 import com.ion.redux.client.modules.display.AppleStyle;
 import com.ion.redux.client.modules.settings.ColorSetting;
 import com.ion.redux.client.render.color.Color;
@@ -8,6 +9,7 @@ import com.ion.redux.client.render.color.ColorMath;
 public final class GuiTheme {
     public static final float WINDOW_WIDTH = 480.0F;
     public static final float WINDOW_HEIGHT = 300.0F;
+    public static final float SETTING_TRANSITION_SECONDS = 0.18F;
 
     public static boolean isLight() {
         return AppleStyle.isLight();
@@ -115,8 +117,8 @@ public final class GuiTheme {
         return AppleStyle.guiOpacity();
     }
 
-    static float updateHover(float progress, boolean hovered, float dt) {
-        return progress + ((hovered ? 1f : 0f) - progress) * (1 - (float) Math.exp(-16 * dt));
+    public static float updateHover(float progress, boolean hovered, float dt) {
+        return AppleGlass.lerp(progress, hovered ? 1.0F : 0.0F, 16.0F, dt);
     }
 
     static float bounce(float progress) {
@@ -124,7 +126,7 @@ public final class GuiTheme {
         return 1 + remaining * remaining * (2.15F * remaining + 1.15F);
     }
 
-    static float easeOut(float progress) {
+    public static float easeOut(float progress) {
         float remaining = 1.0F - progress;
         return 1.0F - remaining * remaining * remaining;
     }

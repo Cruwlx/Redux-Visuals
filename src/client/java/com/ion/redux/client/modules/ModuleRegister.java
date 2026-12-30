@@ -7,7 +7,6 @@ import com.ion.redux.client.modules.other.HitSound;
 import com.ion.redux.client.modules.other.ItemScroller;
 import com.ion.redux.client.modules.other.NameProtect;
 import com.ion.redux.client.modules.other.WindowName;
-import com.ion.redux.client.modules.visuals.Animations;
 import com.ion.redux.client.modules.visuals.BabyBoy;
 import com.ion.redux.client.modules.visuals.BlockOutline;
 import com.ion.redux.client.modules.visuals.CombatRipples;
@@ -15,9 +14,6 @@ import com.ion.redux.client.modules.visuals.GlowFootsteps;
 import com.ion.redux.client.modules.visuals.ImpactSigils;
 import com.ion.redux.client.modules.visuals.DamageNumbers;
 import com.ion.redux.client.modules.visuals.ShieldSignals;
-import com.ion.redux.client.modules.visuals.Cape;
-import com.ion.redux.client.modules.visuals.ChunkAnimator;
-import com.ion.redux.client.modules.visuals.CustomModels;
 import com.ion.redux.client.modules.display.AppleArrayList;
 import com.ion.redux.client.modules.display.AppleDynamicIsland;
 import com.ion.redux.client.modules.display.ApplePotions;
@@ -76,7 +72,6 @@ public final class ModuleRegister {
             return;
         }
 
-        register(new Animations());
         register(new BabyBoy());
         register(new BlockOutline());
         register(new GlowFootsteps());
@@ -84,9 +79,6 @@ public final class ModuleRegister {
         register(new CombatRipples());
         register(new DamageNumbers());
         register(new ShieldSignals());
-        register(new Cape());
-        register(new ChunkAnimator());
-        register(new CustomModels());
         register(new Ambience());
         register(new AspectRatio());
         register(new ChinaHat());
